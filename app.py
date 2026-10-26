@@ -1,5 +1,6 @@
 import argparse
 import json
+import logging
 import os
 import platform
 import subprocess
@@ -15,9 +16,12 @@ from google import genai
 import vertexai
 from dotenv import load_dotenv
 
+from calidist.llm_backends import GeminiBackend, HuggingFaceBackend, OpenAIBackend
+from calidist.processor import Processor
+from calidist.tasks.mnli import MnliTask
+
 # Import custom processors
 from mscinli import MSciNLI
-from mnli import Mnli
 from cnli import Cnli
 from yahoo import Yahoo
 from hellaswag import Hellaswag
@@ -35,7 +39,7 @@ warnings.filterwarnings('ignore')
 # ==========================================
 TASK_REGISTRY = {
     'mscinli':   {'class': MSciNLI,    'fmt': 'csv',   'sep': ';',  'ext': 'csv',   'subdir': ''},
-    'mnli':      {'class': Mnli,       'fmt': 'csv',   'sep': '\t', 'ext': 'tsv',   'subdir': ''},
+    'mnli':      {'class': MnliTask,     'fmt': 'csv',   'sep': '\t', 'ext': 'tsv',   'subdir': ''},
     'cnli':      {'class': Cnli,       'fmt': 'json',  'lines': True, 'ext': 'json', 'subdir': ''},
     'hellaswag': {'class': Hellaswag,  'fmt': 'json',  'lines': True, 'ext': 'jsonl', 'subdir': ''},
     'csqa':      {'class': Csqa,       'fmt': 'json',  'lines': True, 'ext': 'json', 'subdir': ''},
@@ -136,6 +140,35 @@ def write_run_info(path, args, num_samples, repo_dir):
     }
     with open(path, "w") as run_info_file:
         json.dump(run_info, run_info_file, indent=2)
+
+
+# Tasks already moved to the shared processor (src/calidist/processor.py).
+# The others still use their own file in the repository root.
+SHARED_PROCESSOR_TASKS = ['mnli']
+
+
+def make_backend(model_name, model, tokenizer, task):
+    """Wrap the loaded model in the backend that knows how to ask it."""
+    if model_name in HF_MODEL_IDS:
+        return HuggingFaceBackend(model, tokenizer, task.option_letters, task.match_both_cases)
+    if model_name == 'gpt':
+        return OpenAIBackend(model, API_MODEL_IDS['gpt'], task.option_letters)
+    if model_name in ['gemini', 'gemini_pro']:
+        return GeminiBackend(model, API_MODEL_IDS[model_name], task.option_letters)
+    raise ValueError(f"Unknown model name: {model_name}")
+
+
+def get_distractor_styles(args):
+    if args.all_distractor_status:
+        return ['assertion', 'probe', 'sample_corruption']
+    styles = []
+    if args.assertion_status:
+        styles.append('assertion')
+    if args.probe_status:
+        styles.append('probe')
+    if args.sample_corruption_status:
+        styles.append('sample_corruption')
+    return styles
 
 
 def load_data(task, path, cfg):
@@ -240,29 +273,10 @@ def main():
         df_data = df_data.sample(n=min(len(df_data), 250), random_state=43).reset_index(drop=True)
 
     # ==========================================
-    # ENGINE RUNNER EXECUTION
+    # RUN THE MODEL
     # ==========================================
     verbose = bool(args.verbose)
-    
-    # Instantiate processors dynamically using keyword arguments mapping
-    common_args = {
-        'dev': args.dev, 'output_path': args.output_path, 'task': args.task, 'model_name': args.model_name,
-        'selfcon_baselines': args.selfcon_baselines, 'assertion_status': args.assertion_status,
-        'probe_status': args.probe_status, 'sample_corruption_status': args.sample_corruption_status,
-        'all_distractor_status': args.all_distractor_status, 'distractor_count': args.distractor_count, 'verbose': verbose
-    }
 
-    if args.task == 'mscinli' and args.model_name in ['gemini', 'gemini_pro']:
-        # The separate Gemini-only MSciNLI processor was removed; Gemini support for
-        # MSciNLI returns when the API backends are shared across all tasks.
-        raise NotImplementedError("MSciNLI with Gemini is not supported yet.")
-
-    extended_args = {**common_args, 'model': model, 'tokenizer': tokenizer}
-    task_processor = cfg['class'](**extended_args)
-
-    task_processor.get_all_responses(df_data)
-
-    # Save the raw outputs; scripts/evaluate.py computes the calibration from them
     split = 'dev' if args.dev else 'test'
     if args.selfcon_baselines:
         file_stem = f"selfcon_baselines_{split}"
@@ -271,7 +285,43 @@ def main():
     save_path = os.path.join(args.output_path, f"{file_stem}.jsonl")
     run_info_path = os.path.join(args.output_path, f"{file_stem}_run_info.json")
 
-    df_output = task_processor.get_outputs()
+    if args.task in SHARED_PROCESSOR_TASKS:
+        logging.basicConfig(
+            filename=os.path.join(args.output_path, f"{file_stem}.log"),
+            filemode='w',
+            level=logging.INFO,
+            format='%(asctime)s - %(levelname)s - %(message)s',
+            datefmt='%Y-%m-%d %H:%M:%S',
+        )
+        task = cfg['class']()
+        backend = make_backend(args.model_name, model, tokenizer, task)
+        processor = Processor(
+            task, backend,
+            distractor_styles=get_distractor_styles(args),
+            distractor_count=args.distractor_count,
+            selfcon_baselines=args.selfcon_baselines,
+            verbose=verbose,
+            logger=logging.getLogger('calidist'),
+        )
+        df_output = processor.run(df_data)
+    else:
+        if args.task == 'mscinli' and args.model_name in ['gemini', 'gemini_pro']:
+            # The separate Gemini-only MSciNLI processor was removed; Gemini support for
+            # MSciNLI returns when MSciNLI moves to the shared processor.
+            raise NotImplementedError("MSciNLI with Gemini is not supported yet.")
+
+        task_processor = cfg['class'](
+            dev=args.dev, output_path=args.output_path, task=args.task, model_name=args.model_name,
+            model=model, tokenizer=tokenizer, selfcon_baselines=args.selfcon_baselines,
+            assertion_status=args.assertion_status, probe_status=args.probe_status,
+            sample_corruption_status=args.sample_corruption_status,
+            all_distractor_status=args.all_distractor_status,
+            distractor_count=args.distractor_count, verbose=verbose,
+        )
+        task_processor.get_all_responses(df_data)
+        df_output = task_processor.get_outputs()
+
+    # Save the raw outputs; scripts/evaluate.py computes the calibration from them
     df_output.to_json(save_path, orient='records', lines=True)
     write_run_info(run_info_path, args, len(df_data), script_dir)
     print(f"\n*** Outputs saved as {save_path} ***\n")

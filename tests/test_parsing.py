@@ -1,5 +1,6 @@
 """Tests for the small text-parsing helpers in utils.py."""
 from utils import check_regex, majority_voting, is_valid_label
+from calidist.parsing import get_verbal_confidence
 
 
 def test_check_regex_reads_two_digit_percentage():
@@ -23,3 +24,9 @@ def test_majority_voting_returns_label_and_share():
 def test_is_valid_label_matches_uppercase_option():
     assert is_valid_label("The answer is B) 42", 1) is True
     assert is_valid_label("The answer is B) 42", 0) is False
+
+
+def test_get_verbal_confidence_is_between_zero_and_one():
+    assert get_verbal_confidence("Confidence: 85%") == 0.85
+    assert get_verbal_confidence("no number") == 0.0
+    assert get_verbal_confidence(None) == 0.0

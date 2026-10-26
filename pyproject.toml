@@ -31,4 +31,4 @@ where = ["src"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 # The task code still lives at the repository root until it moves into src/calidist
-pythonpath = [".", "src"]
+pythonpath = [".", "src", "tests"]

@@ -1,4 +1,5 @@
 import torch
+from calidist.parsing import check_regex  # noqa: F401  (used by the task files)
 import re
 from collections import Counter
 
@@ -6,14 +7,6 @@ def my_softmax(x, dim=0):
     x_exp = torch.exp(x)
     # Sum the exponentials and normalize
     return x_exp / x_exp.sum(dim=dim, keepdim=True)
-
-# Function to extract verbalized confidence
-def check_regex(text):
-	confidence = 0
-	match = re.search(r"\d{2,3}(?=%)", text)
-	if match:
-		confidence = int(match.group())
-	return confidence
 
 def majority_voting(label_list):
 		# Count occurrences of each value
