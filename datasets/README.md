@@ -1,6 +1,6 @@
 # Datasets
 
-This folder holds the exact dev (validation) and test splits used in the paper, so no download is needed. Each split is a subset of a public dataset and keeps that dataset's license. If you use a split, please cite the original dataset as well as CaliDist.
+This folder holds the exact dev (validation) and test splits used in the paper, so no download is needed. Each split is a subset of a public dataset and keeps that dataset's license. If you use a split, please cite the original dataset as well as CaliDist. The MIT license of the code does not cover these files; in particular, the PPDB split is for non-commercial use only.
 
 The file names are set in `src/calidist/config.py`. Check your copy before running anything:
 
@@ -32,7 +32,7 @@ The seven main datasets have a 200-sample dev split and a 1,000-sample test spli
 |---|---|---|---|
 | MultiNLI | [cims.nyu.edu/~sbowman/multinli](https://cims.nyu.edu/~sbowman/multinli/) | Mostly OANC and CC BY-SA 3.0 sources (see the MultiNLI data description) | Williams et al., 2018 |
 | MSciNLI | [github.com/msadat3/MSciNLI](https://github.com/msadat3/MSciNLI) | CC BY-SA 4.0; this split is shared under the same license | Sadat & Caragea, 2024 |
-| Twitter PPDB | Lan et al., 2017 | TODO: confirm | Lan et al., 2017 |
+| Twitter PPDB | [github.com/lanwuwei/Twitter-URL-Corpus](https://github.com/lanwuwei/Twitter-URL-Corpus) | CC BY-NC-SA 3.0, non-commercial use only; use must also follow the Twitter Terms of Service and Developer Policy | Lan et al., 2017 |
 | Yahoo! Answers | Yahoo! Answers Topics (Zhang et al., 2015), from Yahoo! Webscope | Yahoo! Webscope terms (research use) | Zhang et al., 2015 |
 | HellaSwag | [rowanzellers.com/hellaswag](https://rowanzellers.com/hellaswag/) | MIT | Zellers et al., 2019 |
 | CommonsenseQA | [tau-nlp.org/commonsenseqa](https://www.tau-nlp.org/commonsenseqa) | MIT | Talmor et al., 2019 |
