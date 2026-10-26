@@ -4,15 +4,23 @@ from sklearn.metrics import roc_auc_score
 
 
 def get_ece(confidences, is_correct, num_bins=10):
-    """Expected Calibration Error with equal-width bins (same as recalc_results.ipynb)."""
+    """
+    Expected Calibration Error (Guo et al., 2017) with equal-width bins.
+    Bin i covers (i/num_bins, (i+1)/num_bins]; the first bin also includes 0,
+    so every confidence in [0, 1], including exactly 1.0, falls in one bin.
+    """
     confidences = np.array(confidences, dtype=float)
     is_correct = np.array(is_correct, dtype=float)
-    bins = np.linspace(0, 1, num_bins + 1)
-    bin_indices = np.digitize(confidences, bins) - 1
+    bin_edges = np.linspace(0, 1, num_bins + 1)
 
     ece = 0.0
     for i in range(num_bins):
-        in_bin = (bin_indices == i)
+        lower = bin_edges[i]
+        upper = bin_edges[i + 1]
+        if i == 0:
+            in_bin = (confidences >= lower) & (confidences <= upper)
+        else:
+            in_bin = (confidences > lower) & (confidences <= upper)
         bin_size = np.sum(in_bin)
         if bin_size > 0:
             bin_confidence = np.mean(confidences[in_bin])

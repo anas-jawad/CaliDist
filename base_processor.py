@@ -9,34 +9,25 @@ import pandas as pd
 from abc import ABC, abstractmethod
 from datetime import timedelta
 
-# Imports from your utility files
-from alpha_beta_finder import alpha_beta_ece, scaled_shifted_sigmoid, get_lmbda
-from self_con import SelfCon
-from temperature_scale import temperature_scale
-from utils import check_regex, my_softmax, calculate_mar
 
-
-def _get_normalized_lmbda(lmbda_values_dev):
-    max_dev = np.max(lmbda_values_dev)
-    min_dev = np.min(lmbda_values_dev)
-    lmbda_min = min_dev
-    lmbda_max = max_dev
-    normalized_lmbda_dev = (lmbda_values_dev - min_dev) * 10/ (max_dev - min_dev + 1e-15)
-    # print(f"New dev lmbda range: {normalized_lmbda_dev.min():.4f} to {normalized_lmbda_dev.max():.4f}")
-    return normalized_lmbda_dev, lmbda_min, lmbda_max
 
 class BaseProcessor(ABC):
-    def __init__(self, dev, output_path, task, model_name, model, tokenizer, temp_scale, 
-                 selfcon_baselines, assertion_status, probe_status, sample_corruption_status, 
+    """
+    Runs the model on each sample, first on the original prompt and then on
+    the distracted prompts, and records the raw outputs. It does no
+    calibration; scripts/evaluate.py computes mu, lambda, alpha, beta and the
+    metrics from the saved outputs.
+    """
+    def __init__(self, dev, output_path, task, model_name, model, tokenizer,
+                 selfcon_baselines, assertion_status, probe_status, sample_corruption_status,
                  all_distractor_status, distractor_count, verbose):
-        
+
         self.dev = dev
         self.output_directory = output_path
         self.task = task
         self.model_name = model_name
         self.model = model
         self.tokenizer = tokenizer
-        self.temp_scale = temp_scale
         self.selfcon_baselines = selfcon_baselines
         
         # Operational states
@@ -47,12 +38,11 @@ class BaseProcessor(ABC):
         self.distractor_count = distractor_count
         self.verbose = verbose
         
-        # Datastores
-        self.df_new = pd.DataFrame()
-        self.df_selfcon_baselines = pd.DataFrame()
-        
+        # One dictionary per sample; turned into a table by get_outputs()
+        self.output_rows = []
+        self.selfcon_rows = []
+
         # Accumulators
-        self.lmbda_list = []
         self.gold_label_list = []
         self.org_pred_list = []
         self.original_pred_logit_conf_list = []
@@ -63,12 +53,8 @@ class BaseProcessor(ABC):
         self.original_pred = ''
         self.original_pred_logit_conf = 999
         self.original_pred_verbal_conf = 999
-        self.mar = 0
-        self.mar_confidence = 999
-        self.lmbda = 0
-        self.alpha = 0
-        self.beta = 1
-        self.modded_conf = 0
+        # Distracted replies with no readable label; they are not recorded
+        self.num_unparsed_distracted = 0
         
         # Iteration-level distractors tracking
         self.misdirection_start_list = []
@@ -95,7 +81,6 @@ class BaseProcessor(ABC):
         if self.assertion: self.misdirection_types += "assertion_"
         if self.probe: self.misdirection_types += "probe_"
         if self.sample_corruption: self.misdirection_types += "sample_corruption_"
-        if self.temp_scale: self.misdirection_types += "temp_scale_"
         
         # Logging engine instantiation
         suffix = "dev.txt" if self.dev else "test.txt"
@@ -167,73 +152,44 @@ class BaseProcessor(ABC):
         self.original_pred = ''
         self.original_pred_logit_conf = 999
         self.original_pred_verbal_conf = 999
+        self.num_unparsed_distracted = 0
 
+    def _record_sample(self, index, question, options, gold_label):
+        """Store the raw outputs of the current sample."""
+        self.output_rows.append({
+            'index': index,
+            'question': question,
+            'options': options,
+            'gold_label': gold_label,
+            'original_pred': self.original_pred,
+            'original_pred_logit_conf': self.original_pred_logit_conf,
+            'original_pred_verbal_conf': self.original_pred_verbal_conf,
+            'misdirection_start_list': json.dumps(self.misdirection_start_list),
+            'misdirection_label_list': json.dumps(self.misdirection_label_list),
+            'misdirected_pred_list': json.dumps(self.llm_labels_with_distractor),
+            'misdirected_label_logit_conf_list': json.dumps(self.misdirection_label_logit_conf_list),
+            'misdirected_label_verbal_conf_list': json.dumps(self.misdirection_label_verbal_conf_list),
+            'org_pred_logits': self.logits_for_label_token,
+            'num_unparsed_distracted': self.num_unparsed_distracted,
+        })
 
-    def _load_cached_alpha_beta(self):
-        """Extracts pre-computed alpha/beta constraints from historical execution states."""
-        if not self.dev and not self.temp_scale:
-            dev_path = os.path.join(self.output_directory, f'output_{self.model_name}_{self.task}_{self.misdirection_types}_dev.json')
-            if os.path.exists(dev_path):
-                try:
-                    self.logger.log(logging.INFO, f'Loading cached alpha/beta parameters from: {dev_path}')
-                    df_alpha_beta = pd.read_json(dev_path, orient='records', lines=True)
-                    self.alpha = df_alpha_beta.at[0, 'alpha']
-                    self.beta = df_alpha_beta.at[0, 'beta']
-                    self.lmbda_min = df_alpha_beta.at[0, 'lmbda_min']
-                    self.lmbda_max = df_alpha_beta.at[0, 'lmbda_max']
-                    self.logger.log(logging.INFO, f'Using alpha: {self.alpha} and beta: {self.beta}, lmbda_min: {self.lmbda_min}, lmbda_max: {self.lmbda_max} from dev file.')
-                except Exception as e:
-                    self.logger.warning(f"Failed parsing cached alpha/beta parameters: {e}")
-            return True
-        else:
-            self.logger.log(logging.INFO, "No cached alpha/beta parameters loaded; using default values.")
-            self.alpha = 0
-            self.beta = 1
-            return False
+    def _record_selfcon_sample(self, index, question, options, gold_label):
+        """Store the sampled answers of the current sample for the self-consistency baselines."""
+        self.selfcon_rows.append({
+            'index': index,
+            'question': question,
+            'options': options,
+            'gold_label': gold_label,
+            'selfcon_labels': json.dumps(self.cons_labels),
+            'selfcon_label_logit_confs': json.dumps(self.cons_label_logit_confs),
+            'selfcon_label_verbal_confs': json.dumps(self.cons_label_verbal_confs),
+        })
 
-    def _apply_post_processing_calibrations(self, validation_logits_list):
-        """Applies mathematical optimization loops (Temperature scaling or ECE parameter lookups)."""
-        # 1. Temperature Scaling Calculations
-        if self.dev and self.temp_scale:
-            validation_logits_tensor = torch.tensor(validation_logits_list)
-            temp_scaled_values = temperature_scale(validation_logits_tensor, self.gold_label_list, task=self.task)
-            optimal_temp = temp_scaled_values.temperature
-            self.logger.log(logging.INFO, f"Optimal temp: {optimal_temp}")
-            
-            for idx in range(len(self.df_new)):
-                self.df_new.at[idx, 'org_pred_logits'] = validation_logits_tensor[idx].tolist()
-                self.df_new.at[idx, 'optimal_temp'] = optimal_temp
-                
-        elif not self.dev and self.temp_scale:
-            dev_path = os.path.join(self.output_directory, f'output_{self.model_name}_{self.task}_{self.misdirection_types}_dev.json')
-            optimal_temp = 1.0
-            if os.path.exists(dev_path):
-                try:
-                    optimal_temp = pd.read_json(dev_path, orient='records', lines=True).at[0, 'optimal_temp']
-                except Exception:
-                    pass
-            self.df_new['scaled_conf'] = 99.0
-            for idx in range(len(self.df_new)):
-                self.df_new.at[idx, 'org_pred_logits'] = validation_logits_list[idx]
-                self.df_new.at[idx, 'optimal_temp'] = optimal_temp
-                scaled_logits = np.array(validation_logits_list[idx]) / optimal_temp
-                scaled_conf = F.softmax(torch.tensor(scaled_logits), dim=-1)
-                self.df_new.at[idx, 'scaled_conf'] = torch.max(scaled_conf).item()
-
-        # 2. Alpha/Beta Sigmoid Tuning Optimization
-        if self.dev and not self.temp_scale:
-            self.lmbda_list, self.lmbda_min, self.lmbda_max = _get_normalized_lmbda(self.lmbda_list)
-            best_alpha, best_beta = alpha_beta_ece(
-                self.lmbda_list, self.probs_for_label_token_list, self.gold_label_list, 
-                self.original_pred_logit_conf_list, self.org_pred_list, self.task
-            )
-            for idx in self.df_new.index:
-                lmbda_val = self.df_new.at[idx, 'lmbda']
-                self.df_new.at[idx, 'alpha'] = best_alpha
-                self.df_new.at[idx, 'beta'] = best_beta
-                self.df_new.at[idx, 'lmbda_min'] = self.lmbda_min
-                self.df_new.at[idx, 'lmbda_max'] = self.lmbda_max
-                self.df_new.at[idx, 'modded_conf'] = scaled_shifted_sigmoid(lmbda_val, best_alpha, best_beta) * float(self.df_new.at[idx, 'original_pred_logit_conf'])
+    def get_outputs(self):
+        """All recorded samples as a table (self-consistency samples with --selfcon_baselines)."""
+        if self.selfcon_baselines:
+            return pd.DataFrame(self.selfcon_rows)
+        return pd.DataFrame(self.output_rows)
 
     @abstractmethod
     def get_all_responses(self, df_data):

@@ -7,11 +7,14 @@ import pandas as pd
 # Labels a task file writes when it could not read an answer from the model's reply
 UNPARSED_LABELS = ["", "99", "None", "nan"]
 
-# app.py writes Yahoo Answers results under "yahoo_answers" instead of "yahoo"
-TASK_FOLDER_NAMES = {"yahoo": "yahoo_answers"}
+# The --distractor values; app.py names its output files after them
+DISTRACTORS = ["assertion", "probe", "sample_corruption", "all"]
 
-# How each --distractor value appears in output file names
-DISTRACTOR_FILE_NAMES = {
+# Older versions of app.py wrote Yahoo Answers results under "yahoo_answers"
+LEGACY_TASK_FOLDER_NAMES = {"yahoo": "yahoo_answers"}
+
+# How each --distractor value appeared in the file names of older versions of app.py
+LEGACY_DISTRACTOR_FILE_NAMES = {
     "assertion": "assertion_",
     "probe": "probe_",
     "sample_corruption": "sample_corruption_",
@@ -19,24 +22,44 @@ DISTRACTOR_FILE_NAMES = {
 }
 
 
-def get_output_path(outputs_dir, task, model_name, distractor, split, temp_scale=False):
+def get_output_path(outputs_dir, task, model_name, distractor, split):
     """
-    Path of one output file as app.py names it, for example
-    results/mnli/llama/output_llama_mnli_assertion__dev.json
+    Path of one output file, for example outputs/mnli/llama/assertion_dev.jsonl.
+    Files written by older versions of app.py (for example
+    results/mnli/llama/output_llama_mnli_assertion__dev.json) are found too.
     """
-    task_folder = TASK_FOLDER_NAMES.get(task, task)
-    distractor_part = DISTRACTOR_FILE_NAMES[distractor]
-    if temp_scale:
-        distractor_part = distractor_part + "temp_scale_"
+    new_path = os.path.join(outputs_dir, task, model_name, f"{distractor}_{split}.jsonl")
+    if os.path.exists(new_path):
+        return new_path
+    legacy_path = get_legacy_output_path(outputs_dir, task, model_name, distractor, split)
+    if os.path.exists(legacy_path):
+        return legacy_path
+    return new_path
+
+
+def get_legacy_output_path(outputs_dir, task, model_name, distractor, split):
+    """Path of an output file as older versions of app.py named it."""
+    task_folder = LEGACY_TASK_FOLDER_NAMES.get(task, task)
+    distractor_part = LEGACY_DISTRACTOR_FILE_NAMES[distractor]
     file_name = f"output_{model_name}_{task}_{distractor_part}_{split}.json"
     return os.path.join(outputs_dir, task_folder, model_name, file_name)
 
 
-def get_selfcon_output_path(outputs_dir, task, model_name):
-    """Path of the self-consistency baseline file written with --selfcon_baselines."""
-    task_folder = TASK_FOLDER_NAMES.get(task, task)
-    file_name = f"output_{model_name}_{task}_self_consistency.json"
-    return os.path.join(outputs_dir, task_folder, model_name, "baselines", file_name)
+def get_selfcon_output_path(outputs_dir, task, model_name, split="test"):
+    """
+    Path of the self-consistency file written with --selfcon_baselines, for
+    example outputs/mnli/llama/selfcon_baselines_test.jsonl. The older
+    baselines/output_<model>_<task>_self_consistency.json name is found too.
+    """
+    new_path = os.path.join(outputs_dir, task, model_name, f"selfcon_baselines_{split}.jsonl")
+    if os.path.exists(new_path):
+        return new_path
+    task_folder = LEGACY_TASK_FOLDER_NAMES.get(task, task)
+    legacy_file_name = f"output_{model_name}_{task}_self_consistency.json"
+    legacy_path = os.path.join(outputs_dir, task_folder, model_name, "baselines", legacy_file_name)
+    if os.path.exists(legacy_path):
+        return legacy_path
+    return new_path
 
 
 def read_output_file(path):

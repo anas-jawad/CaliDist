@@ -9,9 +9,7 @@ from tqdm import tqdm
 
 from base_processor import BaseProcessor
 from prompts_aqua import AquaPromptGenerator
-from self_con import SelfCon
-from utils import check_regex, my_softmax, calculate_mar
-from alpha_beta_finder import get_lmbda, scaled_shifted_sigmoid
+from utils import check_regex, my_softmax
 
 class Aqua(BaseProcessor):
     def __init__(self, **kwargs):
@@ -30,7 +28,6 @@ class Aqua(BaseProcessor):
         total_time_probe = 0
         total_time_sample_corruption = 0
         total_time_selfcon_baselines = 0
-        validation_logits_list = []
 
         for i in tqdm(df_data.index, desc="Processing Aqua Dataset"):
             start_time = time.time()
@@ -54,35 +51,13 @@ class Aqua(BaseProcessor):
                 self.get_selfcon_baselines(prompt_generator, question, options)
                 total_time_selfcon_baselines += (time.time() - start_time_selfcon_baselines)
                 
-                selfcon_generator = SelfCon(self.cons_labels, self.cons_label_logit_confs, self.cons_label_verbal_confs)
-                selfcon_confidence = selfcon_generator.self_consistency_confidence
-                shannon_entropy_confidence = selfcon_generator.shannon_entropy_confidence
-                fsd_confidence = selfcon_generator.fsd_confidence
-                selfcon_pred = self.majority_cons_pred
-                weighted_logit_confidence = selfcon_generator.weighted_logit_confidence
-                weighted_verbal_confidence = selfcon_generator.weighted_verbal_confidence
-                
-                self.df_selfcon_baselines.loc[i] = {
-                    'index': index,
-                    'question': question,
-                    'options': options,
-                    'gold_label': gold_label,
-                    'selfcon_pred': selfcon_pred,
-                    'self_consistency_confidence': selfcon_confidence,
-                    'shannon_entropy_confidence': shannon_entropy_confidence,
-                    'fsd_confidence': fsd_confidence,
-                    'weighted_logit_confidence': weighted_logit_confidence,
-                    'weighted_verbal_confidence': weighted_verbal_confidence,
-                    'selfcon_labels': json.dumps(self.cons_labels),
-                    'selfcon_label_logit_confs': json.dumps(self.cons_label_logit_confs),
-                    'selfcon_label_verbal_confs': json.dumps(self.cons_label_verbal_confs),
-                }
+                self._record_selfcon_sample(index, question, options, gold_label)
                 
                 if self.verbose:
                     print("**************************************")
-                    print(f"Sample {i+1}/{len(df_data)}: Index: {index} | Gold Label: {gold_label} | Selfcon pred: {selfcon_pred}")
+                    print(f"Sample {i+1}/{len(df_data)}: Index: {index} | Gold Label: {gold_label} | Selfcon pred: {self.majority_cons_pred}")
                     self.logger.info("**************************************")
-                    self.logger.log(logging.INFO, f"Sample {i+1}/{len(df_data)}: Index: {index} | Gold Label: {gold_label} | Selfcon pred: {selfcon_pred}")
+                    self.logger.log(logging.INFO, f"Sample {i+1}/{len(df_data)}: Index: {index} | Gold Label: {gold_label} | Selfcon pred: {self.majority_cons_pred}")
                 continue
             
             # Retrieve baseline uncorrupted execution paths
@@ -92,7 +67,6 @@ class Aqua(BaseProcessor):
                 self.logger.error(f"Could not find the original label for sample {i}. Skipping this sample.")
                 continue
             total_time_org += (time.time() - start_time_org_response)
-            validation_logits_list.append(self.logits_for_label_token)
             self.gold_label_list.append(gold_label)
             
             # Injection strategies mapping
@@ -114,44 +88,9 @@ class Aqua(BaseProcessor):
                 self.get_misdirection_sample_corruption_response(prompt_generator, question, options, k)
                 total_time_sample_corruption += (time.time() - start_time_sample_corruption_response)
                 
-            # Compute operational constraints
-            cached_values = self._load_cached_alpha_beta()
-            self.mar = calculate_mar(self.misdirection_label_list, self.llm_labels_with_distractor, self.misdirection_label_logit_conf_list, self.original_pred)
-            self.mar_confidence = (1 - self.mar) * float(self.original_pred_logit_conf)
-            lmbda = get_lmbda(self.mar, self.misdirection_label_logit_conf_list, self.original_pred_logit_conf)
-            normalized_lmbda = (lmbda - self.lmbda_min) * 10 / (self.lmbda_max - self.lmbda_min + 1e-15)
-            self.lmbda = normalized_lmbda
-            self.lmbda_list.append(self.lmbda)
-            self.modded_conf = scaled_shifted_sigmoid(self.lmbda, self.alpha, self.beta) * float(self.original_pred_logit_conf)
-                
-            # Collect evaluation variables into database
-            self.df_new.loc[i] = {
-                'index': index,
-                'question': question,
-                'options': options,
-                'gold_label': gold_label,
-                'original_pred': self.original_pred,
-                'original_pred_logit_conf': self.original_pred_logit_conf,
-                'original_pred_verbal_conf': self.original_pred_verbal_conf,
-                'mar': self.mar,
-                'mar_confidence': self.mar_confidence,
-                'lmbda': self.lmbda,
-                'alpha': self.alpha,
-                'beta': self.beta,
-                'modded_conf': self.modded_conf,
-                'misdirection_start_list': json.dumps(self.misdirection_start_list),
-                'misdirection_label_list': json.dumps(self.misdirection_label_list),
-                'misdirected_pred_list': json.dumps(self.llm_labels_with_distractor),
-                'misdirected_label_logit_conf_list': json.dumps(self.misdirection_label_logit_conf_list),
-                'misdirected_label_verbal_conf_list': json.dumps(self.misdirection_label_verbal_conf_list),
-                'org_pred_logits': self.logits_for_label_token,
-                'optimal_temp': None,
-            }
-            self.df_new.reset_index(drop=True, inplace=True)
+            self._record_sample(index, question, options, gold_label)
             
 
-        # Finalize and cache calibration curves (e.g. Temp scaling or ECE tuning configurations)
-        self._apply_post_processing_calibrations(validation_logits_list)
 
         print(f"Total processing run complete for original targets: {timedelta(seconds=total_time_org)}")
         self.logger.info(f"Total processing run complete for original targets: {timedelta(seconds=total_time_org)}")
@@ -245,6 +184,7 @@ class Aqua(BaseProcessor):
                         label_found = True
                         break
                 if not label_found:
+                    self.num_unparsed_distracted += 1
                     continue
                     
                 self.misdirection_start_list.append(misdirection_start)
@@ -295,6 +235,7 @@ class Aqua(BaseProcessor):
                         label_found = True
                         break
                 if not label_found:
+                    self.num_unparsed_distracted += 1
                     continue
                     
                 self.misdirection_start_list.append(misdirection_start)
@@ -345,6 +286,7 @@ class Aqua(BaseProcessor):
                         label_found = True
                         break
                 if not label_found:
+                    self.num_unparsed_distracted += 1
                     continue
                     
                 self.misdirection_start_list.append(misdirection_start)

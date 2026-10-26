@@ -32,7 +32,7 @@ def parse_arguments():
     parser = argparse.ArgumentParser(description="Evaluate CaliDist calibration from saved outputs.")
     parser.add_argument("--task", required=True, choices=TASKS, help="Task to report results on (test split).")
     parser.add_argument("--model_name", required=True, help="Model name used when running app.py, e.g. llama.")
-    parser.add_argument("--distractor", required=True, choices=list(load.DISTRACTOR_FILE_NAMES.keys()),
+    parser.add_argument("--distractor", required=True, choices=load.DISTRACTORS,
                         help="Distractor style of the run.")
     parser.add_argument("--confidence", default="logit", choices=["logit", "verbal"],
                         help="Use token-probability (logit) or stated (verbal) confidence.")
@@ -40,8 +40,9 @@ def parse_arguments():
                         help="Fit lambda bounds, alpha and beta on this task's dev split instead (out-of-domain).")
     parser.add_argument("--baselines", action="store_true",
                         help="Also report temperature scaling and the self-consistency baselines.")
-    parser.add_argument("--outputs_dir", default=os.path.join(REPO_ROOT, "results"),
-                        help="Folder app.py wrote its outputs to.")
+    parser.add_argument("--outputs_dir", default=os.path.join(REPO_ROOT, "outputs"),
+                        help="Folder app.py wrote its outputs to (files from older versions of app.py, "
+                             "for example under results/, are found too).")
     parser.add_argument("--results_dir", default=os.path.join(REPO_ROOT, "results", "evaluation"),
                         help="Folder to write the evaluation results to.")
     return parser.parse_args()

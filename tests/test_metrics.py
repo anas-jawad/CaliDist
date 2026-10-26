@@ -24,3 +24,12 @@ def test_auroc_perfect_ranking():
 
 def test_auroc_is_nan_with_one_class():
     assert np.isnan(metrics.get_auroc([0.9, 0.8], [1, 1]))
+
+
+def test_ece_counts_confidence_of_one_in_top_bin():
+    # Two answers at confidence 1.0, one right and one wrong: |0.5 - 1.0| = 0.5
+    assert metrics.get_ece([1.0, 1.0], [1, 0]) == pytest.approx(0.5)
+
+
+def test_ece_counts_confidence_of_zero_in_first_bin():
+    assert metrics.get_ece([0.0, 0.0], [0, 0]) == pytest.approx(0.0)

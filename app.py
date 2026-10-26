@@ -1,5 +1,11 @@
 import argparse
+import json
 import os
+import platform
+import subprocess
+import sys
+from datetime import datetime, timezone
+from importlib import metadata
 import warnings
 import pandas as pd
 import torch  # type: ignore
@@ -36,10 +42,101 @@ TASK_REGISTRY = {
     'aqua':      {'class': Aqua,       'fmt': 'json',  'lines': True, 'ext': 'json', 'subdir': ''},
     'qqp':       {'class': Qqp,        'fmt': 'csv',   'sep': '\t', 'ext': 'tsv',   'subdir': ''},
     'ppdb':      {'class': Qqp,        'fmt': 'json',  'lines': True, 'ext': 'json', 'subdir': ''},
-    'yahoo':     {'class': Yahoo,      'fmt': 'csv',   'sep': ',',  'ext': 'csv',   'subdir': '', 'out_suffix': '_answers'},
+    'yahoo':     {'class': Yahoo,      'fmt': 'csv',   'sep': ',',  'ext': 'csv',   'subdir': ''},
     'gsm8k':     {'class': Gsm8k,      'fmt': 'json',  'lines': True, 'ext': 'jsonl', 'subdir': 'gsm8k_new'},
     'gsm_p2':    {'class': Gsm8k,      'fmt': 'json',  'lines': True, 'ext': 'jsonl', 'subdir': 'gsm_p2_new'}
 }
+
+# Model names used by the API backends (they are also written in the task files)
+API_MODEL_IDS = {
+    'gpt': "gpt-4o-mini",
+    'gemini': "gemini-2.0-flash",
+    'gemini_pro': "gemini-2.5-pro",
+}
+
+# Hugging Face models: (model id, needs trust_remote_code)
+HF_MODEL_IDS = {
+    'llama': ("meta-llama/Meta-Llama-3.1-8B-Instruct", False),
+    'phi': ("microsoft/Phi-3-mini-128k-instruct", True),
+    'phi4': ("microsoft/Phi-4-mini-instruct", True),
+    'qwen': ("Qwen/Qwen3-8B", False),
+    'gemma2': ("google/gemma-2-9b", False),
+    'gemma3': ("google/gemma-3-12b-it", False),
+    'gemma3_4b': ("google/gemma-3-4b-it", False),
+    'gptoss': ("openai/gpt-oss-20b", False),
+}
+
+# Packages whose versions are written to run_info.json
+RECORDED_PACKAGES = ["torch", "transformers", "openai", "google-genai", "numpy", "pandas"]
+
+
+def get_distractor_name(args):
+    """Name of the distractor setting, used in the output file name."""
+    if args.all_distractor_status:
+        return "all"
+    names = []
+    if args.assertion_status:
+        names.append("assertion")
+    if args.probe_status:
+        names.append("probe")
+    if args.sample_corruption_status:
+        names.append("sample_corruption")
+    if len(names) == 3:
+        return "all"
+    if len(names) == 0:
+        return "none"
+    return "_".join(names)
+
+
+def get_git_commit(repo_dir):
+    """The current git commit of the code, or 'unknown' outside a git checkout."""
+    try:
+        result = subprocess.run(["git", "rev-parse", "HEAD"], cwd=repo_dir,
+                                capture_output=True, text=True, check=True)
+        return result.stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        return "unknown"
+
+
+def get_package_versions():
+    versions = {}
+    for package in RECORDED_PACKAGES:
+        try:
+            versions[package] = metadata.version(package)
+        except metadata.PackageNotFoundError:
+            versions[package] = "not installed"
+    return versions
+
+
+def get_model_id(model_name):
+    if model_name in API_MODEL_IDS:
+        return API_MODEL_IDS[model_name]
+    if model_name in HF_MODEL_IDS:
+        return HF_MODEL_IDS[model_name][0]
+    return "unknown"
+
+
+def write_run_info(path, args, num_samples, repo_dir):
+    """Save what is needed to tell how an output file was made."""
+    run_info = {
+        "task": args.task,
+        "model_name": args.model_name,
+        "model_id": get_model_id(args.model_name),
+        "split": "dev" if args.dev else "test",
+        "distractor": get_distractor_name(args),
+        "distractor_count": args.distractor_count,
+        "selfcon_baselines": args.selfcon_baselines,
+        "input_path": args.input_path,
+        "num_samples_in_input": num_samples,
+        "date_utc": datetime.now(timezone.utc).isoformat(),
+        "git_commit": get_git_commit(repo_dir),
+        "python_version": platform.python_version(),
+        "package_versions": get_package_versions(),
+        "command": " ".join(sys.argv),
+    }
+    with open(path, "w") as run_info_file:
+        json.dump(run_info, run_info_file, indent=2)
+
 
 def load_data(task, path, cfg):
     """Dynamically parses files depending on extension format configs."""
@@ -61,7 +158,6 @@ def main():
     parser.add_argument("-o", "--output_path", type=str)
     parser.add_argument("-v", "--verbose", action="store_true")
     parser.add_argument("--selfcon_baselines", action="store_true")
-    parser.add_argument("--temp_scale", action="store_true")
     parser.add_argument("-i", "--input_path", type=str)
     args = parser.parse_args()
     
@@ -81,27 +177,21 @@ def main():
     # ==========================================
     # MODEL INITIALIZATION FACTORY
     # ==========================================
-    if args.model_name == 'llama':
-        model_id = "meta-llama/Meta-Llama-3.1-8B-Instruct"
+    if args.model_name in HF_MODEL_IDS:
+        model_id, trust_remote_code = HF_MODEL_IDS[args.model_name]
         tokenizer = AutoTokenizer.from_pretrained(model_id, token=hf_token)
-        tokenizer.pad_token = tokenizer.eos_token
-        model = AutoModelForCausalLM.from_pretrained(model_id, device_map='auto', torch_dtype=torch.float16, token=hf_token)
-    elif args.model_name in ['phi', 'phi4', 'qwen', 'gemma2', 'gemma3', 'gemma3_4b', 'gptoss']:
-        lookup = {
-            'phi': ("microsoft/Phi-3-mini-128k-instruct", True),
-            'phi4': ("microsoft/Phi-4-mini-instruct", True),
-            'qwen': ("Qwen/Qwen3-8B", False),
-            'gemma2': ("google/gemma-2-9b", False),
-            'gemma3': ("google/gemma-3-12b-it", False),
-            'gemma3_4b': ("google/gemma-3-4b-it", False),
-            'gptoss': ("openai/gpt-oss-20b", False)
-        }
-        mid, trust = lookup[args.model_name]
-        tokenizer = AutoTokenizer.from_pretrained(mid, token=hf_token)
-        kwargs = {"device_map": "auto", "torch_dtype": "auto", "token": hf_token} if "gemma" in args.model_name else {"device_map": "auto", "torch_dtype": "auto"}
-        if trust: kwargs["trust_remote_code"] = True
-        if args.model_name == 'gptoss': kwargs["use_kernels"] = True
-        model = AutoModelForCausalLM.from_pretrained(mid, **kwargs)
+        if args.model_name == 'llama':
+            tokenizer.pad_token = tokenizer.eos_token
+            model = AutoModelForCausalLM.from_pretrained(model_id, device_map='auto', torch_dtype=torch.float16, token=hf_token)
+        else:
+            kwargs = {"device_map": "auto", "torch_dtype": "auto"}
+            if "gemma" in args.model_name:
+                kwargs["token"] = hf_token
+            if trust_remote_code:
+                kwargs["trust_remote_code"] = True
+            if args.model_name == 'gptoss':
+                kwargs["use_kernels"] = True
+            model = AutoModelForCausalLM.from_pretrained(model_id, **kwargs)
     elif args.model_name == 'gpt':
         model = OpenAI(api_key=openai_api_key)
         tokenizer = AutoTokenizer.from_pretrained("microsoft/Phi-4-mini-instruct")
@@ -112,17 +202,17 @@ def main():
         vertexai.init(project=gcp_project, location=gcp_location)
         model = genai.Client(vertexai=True, project=gcp_project)
         tokenizer = AutoTokenizer.from_pretrained("microsoft/Phi-4-mini-instruct")
+    else:
+        raise ValueError(f"Unknown model name: {args.model_name}")
 
     # ==========================================
     # DYNAMIC PATH RESOLUTION
     # ==========================================
     cfg = TASK_REGISTRY[args.task]
-    out_suffix = cfg.get('out_suffix', '')
-    task_dir_name = f"{args.task}{out_suffix}"
 
+    # Outputs go to outputs/<task>/<model>/ unless -o is given
     if not args.output_path:
-        sub_folder = 'baselines' if args.selfcon_baselines else ''
-        args.output_path = os.path.join(script_dir, 'results', task_dir_name, args.model_name, sub_folder)
+        args.output_path = os.path.join(script_dir, 'outputs', args.task, args.model_name)
     os.makedirs(args.output_path, exist_ok=True)
 
     if not args.input_path:
@@ -168,18 +258,23 @@ def main():
         raise NotImplementedError("MSciNLI with Gemini is not supported yet.")
 
     extended_args = {**common_args, 'model': model, 'tokenizer': tokenizer}
-    extended_args['temp_scale'] = args.temp_scale
     task_processor = cfg['class'](**extended_args)
 
     task_processor.get_all_responses(df_data)
 
-    # Handle Outputs cleanly
-    df_output = task_processor.df_selfcon_baselines if args.selfcon_baselines else task_processor.df_new
-    suffix = 'self_consistency.json' if args.selfcon_baselines else f"{task_processor.misdirection_types}_{'dev' if args.dev else 'test'}.json"
-    save_path = os.path.join(args.output_path, f"output_{args.model_name}_{args.task}_{suffix}")
-    
+    # Save the raw outputs; scripts/evaluate.py computes the calibration from them
+    split = 'dev' if args.dev else 'test'
+    if args.selfcon_baselines:
+        file_stem = f"selfcon_baselines_{split}"
+    else:
+        file_stem = f"{get_distractor_name(args)}_{split}"
+    save_path = os.path.join(args.output_path, f"{file_stem}.jsonl")
+    run_info_path = os.path.join(args.output_path, f"{file_stem}_run_info.json")
+
+    df_output = task_processor.get_outputs()
     df_output.to_json(save_path, orient='records', lines=True)
-    print(f"\n*** Progress saved as {save_path} ***\n")
+    write_run_info(run_info_path, args, len(df_data), script_dir)
+    print(f"\n*** Outputs saved as {save_path} ***\n")
 
 if __name__ == "__main__":
     main()

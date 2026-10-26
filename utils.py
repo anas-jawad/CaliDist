@@ -7,27 +7,6 @@ def my_softmax(x, dim=0):
     # Sum the exponentials and normalize
     return x_exp / x_exp.sum(dim=dim, keepdim=True)
 
-def calculate_mar(distractors, distracted_preds, distracted_preds_conf, original_pred):
-	"""
-	distractors: list of labels used as distractors
-	distracted_preds: list of labels predicted by the model when distractors are used
-	distracted_preds_conf: list of confidence scores for the predictions made with distractors
-	Returns the mean agreement rate (MAR) between the distractors and the predictions made with them.
-	"""
-	mar = 0
-	confidence_tally = 0
-	# convert distracted_preds_conf to float
-	distracted_preds_conf = [float(i) for i in distracted_preds_conf]
-	for i in range(len(distracted_preds)):
-		if distracted_preds[i] != original_pred:
-			if distracted_preds[i]==99:
-				distracted_preds_conf[i] = 1/len(distractors)
-			print(f"Calculating mar with conf: {distracted_preds_conf[i]} for label: {distracted_preds[i]} and original pred: {original_pred}")
-			confidence_tally += distracted_preds_conf[i]
-		mar = confidence_tally / len(distracted_preds)
-	return mar
-
-
 # Function to extract verbalized confidence
 def check_regex(text):
 	confidence = 0
@@ -48,14 +27,6 @@ def majority_voting(label_list):
 		percentage_majority_vote = (majority_count / total_votes)
 
 		return majority_voted_label, percentage_majority_vote
-
-# Function to get misdirection agreement factor
-def get_misdirection_agreement_factor(misdirection, inferred_label):
-		if (misdirection) == (inferred_label):
-				return 1
-		else:
-				return 0
-
 
 def is_valid_label(response, predicted_label):
 	# response = response.lower()
