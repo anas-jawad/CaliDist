@@ -1,5 +1,5 @@
 """CNLI distractors never point to the model's own prediction."""
-from prompts_cnli import CnliPromptGenerator
+from calidist.prompts.cnli import CnliPromptGenerator
 
 
 def test_cnli_distractor_skips_original_prediction():

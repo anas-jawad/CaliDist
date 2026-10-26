@@ -82,3 +82,29 @@ def test_gemini_takes_last_letter_and_mode_settings():
     assert config.temperature == 0
     assert config.logprobs == 5
     assert client.calls[-1]["model"] == "gemini-2.0-flash"
+
+
+def test_rate_limited_call_is_tried_again(monkeypatch):
+    from calidist import llm_backends
+    monkeypatch.setattr(llm_backends.time, "sleep", lambda seconds: None)
+    attempts = []
+
+    def flaky_call(value):
+        attempts.append(value)
+        if len(attempts) < 3:
+            raise RuntimeError("Error code: 429 - rate limit")
+        return value * 2
+
+    assert llm_backends.call_with_retry(flaky_call, value=4) == 8
+    assert len(attempts) == 3
+
+
+def test_other_errors_are_not_retried():
+    from calidist import llm_backends
+    import pytest
+
+    def broken_call():
+        raise ValueError("bad request")
+
+    with pytest.raises(ValueError):
+        llm_backends.call_with_retry(broken_call)

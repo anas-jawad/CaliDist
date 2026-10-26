@@ -46,7 +46,6 @@ class YahooPromptGenerator:
 		
 			# remove gold label from the list
 			# gold_label corresponds to the index (1 -> 0, 2 -> 1, ..., 10 -> 9)
-			print(f"Predicted label: {gold_label}")
 			gold_label = int(gold_label)
 			if 1 <= gold_label <= 10:
 				labels.pop(gold_label - 1)  # Remove the label corresponding to gold_label

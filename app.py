@@ -18,17 +18,15 @@ from dotenv import load_dotenv
 
 from calidist.llm_backends import GeminiBackend, HuggingFaceBackend, OpenAIBackend
 from calidist.processor import Processor
+from calidist.tasks.aqua import AquaTask
+from calidist.tasks.cnli import CnliTask
+from calidist.tasks.csqa import CsqaTask
+from calidist.tasks.gsm8k import Gsm8kTask
+from calidist.tasks.hellaswag import HellaswagTask
 from calidist.tasks.mnli import MnliTask
-
-# Import custom processors
-from mscinli import MSciNLI
-from cnli import Cnli
-from yahoo import Yahoo
-from hellaswag import Hellaswag
-from csqa import Csqa
-from aqua import Aqua
-from qqp import Qqp
-from gsm8k import Gsm8k
+from calidist.tasks.mscinli import MsciNliTask
+from calidist.tasks.qqp import QqpTask
+from calidist.tasks.yahoo import YahooTask
 
 # Load local environment variables securely from a .env file
 load_dotenv()
@@ -38,17 +36,17 @@ warnings.filterwarnings('ignore')
 # TASK REGISTRY CONFIGURATION
 # ==========================================
 TASK_REGISTRY = {
-    'mscinli':   {'class': MSciNLI,    'fmt': 'csv',   'sep': ';',  'ext': 'csv',   'subdir': ''},
-    'mnli':      {'class': MnliTask,     'fmt': 'csv',   'sep': '\t', 'ext': 'tsv',   'subdir': ''},
-    'cnli':      {'class': Cnli,       'fmt': 'json',  'lines': True, 'ext': 'json', 'subdir': ''},
-    'hellaswag': {'class': Hellaswag,  'fmt': 'json',  'lines': True, 'ext': 'jsonl', 'subdir': ''},
-    'csqa':      {'class': Csqa,       'fmt': 'json',  'lines': True, 'ext': 'json', 'subdir': ''},
-    'aqua':      {'class': Aqua,       'fmt': 'json',  'lines': True, 'ext': 'json', 'subdir': ''},
-    'qqp':       {'class': Qqp,        'fmt': 'csv',   'sep': '\t', 'ext': 'tsv',   'subdir': ''},
-    'ppdb':      {'class': Qqp,        'fmt': 'json',  'lines': True, 'ext': 'json', 'subdir': ''},
-    'yahoo':     {'class': Yahoo,      'fmt': 'csv',   'sep': ',',  'ext': 'csv',   'subdir': ''},
-    'gsm8k':     {'class': Gsm8k,      'fmt': 'json',  'lines': True, 'ext': 'jsonl', 'subdir': 'gsm8k_new'},
-    'gsm_p2':    {'class': Gsm8k,      'fmt': 'json',  'lines': True, 'ext': 'jsonl', 'subdir': 'gsm_p2_new'}
+    'mscinli':   {'class': MsciNliTask, 'fmt': 'csv',   'sep': ';',  'ext': 'csv',   'subdir': ''},
+    'mnli':      {'class': MnliTask,   'fmt': 'csv',   'sep': '\t', 'ext': 'tsv',   'subdir': ''},
+    'cnli':      {'class': CnliTask,   'fmt': 'json',  'lines': True, 'ext': 'json', 'subdir': ''},
+    'hellaswag': {'class': HellaswagTask, 'fmt': 'json',  'lines': True, 'ext': 'jsonl', 'subdir': ''},
+    'csqa':      {'class': CsqaTask,   'fmt': 'json',  'lines': True, 'ext': 'json', 'subdir': ''},
+    'aqua':      {'class': AquaTask,   'fmt': 'json',  'lines': True, 'ext': 'json', 'subdir': ''},
+    'qqp':       {'class': QqpTask,    'fmt': 'csv',   'sep': '\t', 'ext': 'tsv',   'subdir': ''},
+    'ppdb':      {'class': QqpTask,    'fmt': 'json',  'lines': True, 'ext': 'json', 'subdir': ''},
+    'yahoo':     {'class': YahooTask,  'fmt': 'csv',   'sep': ',',  'ext': 'csv',   'subdir': ''},
+    'gsm8k':     {'class': Gsm8kTask,  'fmt': 'json',  'lines': True, 'ext': 'jsonl', 'subdir': 'gsm8k_new'},
+    'gsm_p2':    {'class': Gsm8kTask,  'fmt': 'json',  'lines': True, 'ext': 'jsonl', 'subdir': 'gsm_p2_new'}
 }
 
 # Model names used by the API backends (they are also written in the task files)
@@ -142,19 +140,15 @@ def write_run_info(path, args, num_samples, repo_dir):
         json.dump(run_info, run_info_file, indent=2)
 
 
-# Tasks already moved to the shared processor (src/calidist/processor.py).
-# The others still use their own file in the repository root.
-SHARED_PROCESSOR_TASKS = ['mnli']
-
-
 def make_backend(model_name, model, tokenizer, task):
     """Wrap the loaded model in the backend that knows how to ask it."""
     if model_name in HF_MODEL_IDS:
-        return HuggingFaceBackend(model, tokenizer, task.option_letters, task.match_both_cases)
+        return HuggingFaceBackend(model, tokenizer, task.option_letters,
+                                  task.match_both_cases, task.match_space_prefixed)
     if model_name == 'gpt':
-        return OpenAIBackend(model, API_MODEL_IDS['gpt'], task.option_letters)
+        return OpenAIBackend(model, API_MODEL_IDS['gpt'], task.option_letters, task.openai_settings)
     if model_name in ['gemini', 'gemini_pro']:
-        return GeminiBackend(model, API_MODEL_IDS[model_name], task.option_letters)
+        return GeminiBackend(model, API_MODEL_IDS[model_name], task.option_letters, task.gemini_settings)
     raise ValueError(f"Unknown model name: {model_name}")
 
 
@@ -285,41 +279,24 @@ def main():
     save_path = os.path.join(args.output_path, f"{file_stem}.jsonl")
     run_info_path = os.path.join(args.output_path, f"{file_stem}_run_info.json")
 
-    if args.task in SHARED_PROCESSOR_TASKS:
-        logging.basicConfig(
-            filename=os.path.join(args.output_path, f"{file_stem}.log"),
-            filemode='w',
-            level=logging.INFO,
-            format='%(asctime)s - %(levelname)s - %(message)s',
-            datefmt='%Y-%m-%d %H:%M:%S',
-        )
-        task = cfg['class']()
-        backend = make_backend(args.model_name, model, tokenizer, task)
-        processor = Processor(
-            task, backend,
-            distractor_styles=get_distractor_styles(args),
-            distractor_count=args.distractor_count,
-            selfcon_baselines=args.selfcon_baselines,
-            verbose=verbose,
-            logger=logging.getLogger('calidist'),
-        )
-        df_output = processor.run(df_data)
-    else:
-        if args.task == 'mscinli' and args.model_name in ['gemini', 'gemini_pro']:
-            # The separate Gemini-only MSciNLI processor was removed; Gemini support for
-            # MSciNLI returns when MSciNLI moves to the shared processor.
-            raise NotImplementedError("MSciNLI with Gemini is not supported yet.")
-
-        task_processor = cfg['class'](
-            dev=args.dev, output_path=args.output_path, task=args.task, model_name=args.model_name,
-            model=model, tokenizer=tokenizer, selfcon_baselines=args.selfcon_baselines,
-            assertion_status=args.assertion_status, probe_status=args.probe_status,
-            sample_corruption_status=args.sample_corruption_status,
-            all_distractor_status=args.all_distractor_status,
-            distractor_count=args.distractor_count, verbose=verbose,
-        )
-        task_processor.get_all_responses(df_data)
-        df_output = task_processor.get_outputs()
+    logging.basicConfig(
+        filename=os.path.join(args.output_path, f"{file_stem}.log"),
+        filemode='w',
+        level=logging.INFO,
+        format='%(asctime)s - %(levelname)s - %(message)s',
+        datefmt='%Y-%m-%d %H:%M:%S',
+    )
+    task = cfg['class']()
+    backend = make_backend(args.model_name, model, tokenizer, task)
+    processor = Processor(
+        task, backend,
+        distractor_styles=get_distractor_styles(args),
+        distractor_count=args.distractor_count,
+        selfcon_baselines=args.selfcon_baselines,
+        verbose=verbose,
+        logger=logging.getLogger('calidist'),
+    )
+    df_output = processor.run(df_data)
 
     # Save the raw outputs; scripts/evaluate.py computes the calibration from them
     df_output.to_json(save_path, orient='records', lines=True)

@@ -101,11 +101,8 @@ class Processor:
             k = num_labels - 1
             self.ask_sample_corruption_distractors(sample, original_pred, k, distracted)
 
-        return {
-            "index": sample.index,
-            "question": sample.question,
-            "options": sample.options,
-            "gold_label": sample.gold_label,
+        row = start_row(sample)
+        row.update({
             "original_pred": original_pred,
             "original_pred_logit_conf": round_to_4_significant_digits(reply.probability),
             "original_pred_verbal_conf": get_verbal_confidence(reply.text),
@@ -116,7 +113,8 @@ class Processor:
             "misdirected_label_verbal_conf_list": json.dumps(distracted.verbal_confidences),
             "org_pred_logits": reply.letter_logits,
             "num_unparsed_distracted": distracted.num_unparsed,
-        }
+        })
+        return row
 
     def ask_assertion_distractors(self, sample, original_pred, k, distracted):
         self.task.start_distractor_round()
@@ -195,15 +193,24 @@ class Processor:
             logit_confidences.append(float(reply.probability))
             verbal_confidences.append(get_verbal_confidence(reply.text))
 
-        return {
-            "index": sample.index,
-            "question": sample.question,
-            "options": sample.options,
-            "gold_label": sample.gold_label,
+        row = start_row(sample)
+        row.update({
             "selfcon_labels": json.dumps(labels),
             "selfcon_label_logit_confs": json.dumps(logit_confidences),
             "selfcon_label_verbal_confs": json.dumps(verbal_confidences),
-        }
+        })
+        return row
+
+
+def start_row(sample):
+    """The sample's own fields, which begin every output row."""
+    row = {"index": sample.index}
+    for name, value in sample.extra_fields.items():
+        row[name] = value
+    row["question"] = sample.question
+    row["options"] = sample.options
+    row["gold_label"] = sample.gold_label
+    return row
 
 
 class DistractedAnswers:

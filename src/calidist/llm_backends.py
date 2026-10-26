@@ -12,6 +12,7 @@ that letter. The mode picks the generation settings:
 
 The settings below are the ones used for the paper.
 """
+import time
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -23,7 +24,15 @@ MODES = ["original", "distracted", "selfcon"]
 HF_SELFCON_TOP_K = 50
 HF_SELFCON_TOP_P = 0.95
 
-# OpenAI and Gemini settings for each mode
+# System instruction the MSciNLI and CNLI Gemini runs used
+GEMINI_SYSTEM_INSTRUCTION = (
+    "You are a helpful, respectful and honest assistant. Always follow the instructions "
+    "provided and answer honestly. Follow the format shown in the examples carefully and "
+    "do not add any additional information."
+)
+
+# OpenAI and Gemini settings for each mode. A task can replace them
+# (Task.openai_settings, Task.gemini_settings) where its paper runs used others.
 OPENAI_SETTINGS = {
     "original": {"top_logprobs": 5},
     "distracted": {},
@@ -34,6 +43,11 @@ GEMINI_SETTINGS = {
     "distracted": {"temperature": 1},
     "selfcon": {"logprobs": 5, "temperature": 1.5},
 }
+
+
+# API calls refused for rate limiting (HTTP 429) are tried again after a pause
+RATE_LIMIT_RETRIES = 10
+RATE_LIMIT_PAUSE_SECONDS = 2
 
 
 @dataclass
@@ -53,9 +67,32 @@ def round_to_4_significant_digits(value):
     return float(f"{value:.4}")
 
 
-def get_letter_token_variants(letter):
-    """Ways a tokenizer may write an option letter, for example a, (a, a), (a) and " a"."""
-    return [letter, f"({letter}", f"{letter})", f"({letter})", f"Ġ{letter}"]
+def is_rate_limit_error(error):
+    return "429" in str(error)
+
+
+def call_with_retry(api_call, **arguments):
+    """Run api_call(**arguments), pausing and trying again when the API says 429."""
+    attempt = 1
+    while True:
+        try:
+            return api_call(**arguments)
+        except Exception as error:
+            if not is_rate_limit_error(error) or attempt >= RATE_LIMIT_RETRIES:
+                raise
+            time.sleep(RATE_LIMIT_PAUSE_SECONDS * attempt)
+            attempt += 1
+
+
+def get_letter_token_variants(letter, include_space_prefixed):
+    """
+    Ways a tokenizer may write an option letter: a, (a, a), (a) and, when
+    include_space_prefixed is True, " a" (written "Ġa" in the vocabulary).
+    """
+    variants = [letter, f"({letter}", f"{letter})", f"({letter})"]
+    if include_space_prefixed:
+        variants.append(f"Ġ{letter}")
+    return variants
 
 
 class HuggingFaceBackend:
@@ -63,10 +100,12 @@ class HuggingFaceBackend:
 
     name = "huggingface"
 
-    def __init__(self, model, tokenizer, option_letters, match_both_cases=True):
+    def __init__(self, model, tokenizer, option_letters, match_both_cases=True,
+                 match_space_prefixed=True):
         """
         option_letters: the task's option letters, for example ["a", "b", "c"].
         match_both_cases: also accept the other case of each letter ("A" for "a").
+        match_space_prefixed: also accept the token " a" (a letter after a space).
         """
         self.model = model
         self.tokenizer = tokenizer
@@ -85,7 +124,7 @@ class HuggingFaceBackend:
                     spellings.append(letter.upper())
             token_ids = []
             for spelling in spellings:
-                for variant in get_letter_token_variants(spelling):
+                for variant in get_letter_token_variants(spelling, match_space_prefixed):
                     token_id = vocab.get(variant)
                     if token_id is not None:
                         token_ids.append(token_id)
@@ -154,15 +193,19 @@ class OpenAIBackend:
 
     name = "openai"
 
-    def __init__(self, client, model_id, option_letters):
+    def __init__(self, client, model_id, option_letters, settings=None):
         self.client = client
         self.model_id = model_id
         self.option_letters = option_letters
+        self.settings = OPENAI_SETTINGS
+        if settings is not None:
+            self.settings = settings
 
     def ask(self, prompt, mode, max_new_tokens=None):
         """prompt is a list of chat messages. max_new_tokens is not used."""
-        settings = OPENAI_SETTINGS[mode]
-        response = self.client.chat.completions.create(
+        settings = self.settings[mode]
+        response = call_with_retry(
+            self.client.chat.completions.create,
             model=self.model_id, messages=prompt, logprobs=True, **settings
         )
         choice = response.choices[0]
@@ -183,15 +226,19 @@ class GeminiBackend:
 
     name = "gemini"
 
-    def __init__(self, client, model_id, option_letters):
+    def __init__(self, client, model_id, option_letters, settings=None):
         self.client = client
         self.model_id = model_id
         self.option_letters = option_letters
+        self.settings = GEMINI_SETTINGS
+        if settings is not None:
+            self.settings = settings
 
     def ask(self, prompt, mode, max_new_tokens=None):
         """prompt is the text Gemini receives. max_new_tokens is not used."""
-        settings = GEMINI_SETTINGS[mode]
-        response = self.client.models.generate_content(
+        settings = self.settings[mode]
+        response = call_with_retry(
+            self.client.models.generate_content,
             model=self.model_id,
             contents=prompt,
             config=GenerateContentConfig(response_logprobs=True, **settings),

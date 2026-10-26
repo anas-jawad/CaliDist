@@ -93,8 +93,10 @@ class FakeHuggingFaceModel:
         self.option_letters = option_letters
         self.device = "cpu"
         self.sample_calls = 0
+        self.calls = []
 
     def generate(self, input_ids, prompt_text, max_new_tokens, do_sample=False, **kwargs):
+        self.calls.append({"max_new_tokens": max_new_tokens, "do_sample": do_sample, "settings": kwargs})
         salt = ""
         if do_sample:
             self.sample_calls += 1
@@ -150,7 +152,9 @@ class FakeOpenAIClient:
                 tokens.append(word)
         content = []
         for position, token in enumerate(tokens):
-            content.append(SimpleNamespace(token=token, logprob=-0.1 * (position + 1)))
+            logprob = -0.1 * (position + 1)
+            top_logprobs = [SimpleNamespace(token=token, logprob=logprob)]
+            content.append(SimpleNamespace(token=token, logprob=logprob, top_logprobs=top_logprobs))
         choice = SimpleNamespace(
             message=SimpleNamespace(content=" ".join(words)),
             logprobs=SimpleNamespace(content=content),
@@ -175,5 +179,8 @@ class FakeGeminiClient:
             if word.startswith("(") and word.endswith(")"):
                 token = word[1:-1]
             candidates.append(SimpleNamespace(token=token, log_probability=-0.2 * (position + 1)))
-        logprobs_result = SimpleNamespace(chosen_candidates=candidates)
+        top_candidates = []
+        for candidate in candidates:
+            top_candidates.append(SimpleNamespace(candidates=[candidate]))
+        logprobs_result = SimpleNamespace(chosen_candidates=candidates, top_candidates=top_candidates)
         return SimpleNamespace(text=" ".join(words), candidates=[SimpleNamespace(logprobs_result=logprobs_result)])
