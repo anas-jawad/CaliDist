@@ -23,9 +23,10 @@ import pandas as pd
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(REPO_ROOT, "src"))
 
+from calidist.config import TASK_NAMES  # noqa: E402
 from calidist.evaluation import calidist, load, metrics, self_consistency, temperature_scaling  # noqa: E402
 
-TASKS = ["mscinli", "mnli", "cnli", "hellaswag", "csqa", "aqua", "qqp", "ppdb", "yahoo", "gsm8k"]
+TASKS = TASK_NAMES
 
 
 def parse_arguments():
