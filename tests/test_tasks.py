@@ -13,7 +13,7 @@ from calidist.tasks.gsm8k import Gsm8kTask
 from calidist.tasks.hellaswag import HellaswagTask
 from calidist.tasks.mnli import MnliTask
 from calidist.tasks.mscinli import MsciNliTask
-from calidist.tasks.qqp import QqpTask
+from calidist.tasks.ppdb import PpdbTask
 from calidist.tasks.yahoo import YahooTask
 from fake_models import FakeGeminiClient, FakeOpenAIClient, make_fake_huggingface
 
@@ -39,7 +39,7 @@ def make_data(task_name, num_samples=12):
             rows.append({"question": f"Aqua {number}?",
                          "options": [f"{letter}){number * 7 + j}" for j, letter in enumerate("ABCDE")],
                          "correct": "ABCDE"[number % 5]})
-        elif task_name == "qqp":
+        elif task_name == "ppdb":
             rows.append({"id": number, "question1": f"First {number}?", "question2": f"Second {number}?",
                          "is_duplicate": number % 2})
         elif task_name == "mscinli":
@@ -54,7 +54,7 @@ def make_data(task_name, num_samples=12):
     return pd.DataFrame(rows)
 
 
-TASKS = [MnliTask, CsqaTask, HellaswagTask, Gsm8kTask, AquaTask, QqpTask, MsciNliTask, YahooTask, CnliTask]
+TASKS = [MnliTask, CsqaTask, HellaswagTask, Gsm8kTask, AquaTask, PpdbTask, MsciNliTask, YahooTask, CnliTask]
 
 
 @pytest.mark.parametrize("task_class", TASKS)

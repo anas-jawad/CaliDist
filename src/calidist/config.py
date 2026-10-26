@@ -9,7 +9,7 @@ from calidist.tasks.gsm8k import Gsm8kTask
 from calidist.tasks.hellaswag import HellaswagTask
 from calidist.tasks.mnli import MnliTask
 from calidist.tasks.mscinli import MsciNliTask
-from calidist.tasks.qqp import QqpTask
+from calidist.tasks.ppdb import PpdbTask
 from calidist.tasks.yahoo import YahooTask
 
 # Seed for the fixed subsamples below (pandas random_state)
@@ -61,15 +61,8 @@ TASKS = {
         "test_file": "aqua.json",
         "file_format": "jsonl",
     },
-    "qqp": {
-        "task_class": QqpTask,
-        "dev_file": "qqp_dev.tsv",
-        "test_file": "qqp.tsv",
-        "file_format": "csv",
-        "separator": "\t",
-    },
     "ppdb": {
-        "task_class": QqpTask,
+        "task_class": PpdbTask,
         "dev_file": "ppdb_dev.json",
         "test_file": "ppdb.json",
         "file_format": "jsonl",

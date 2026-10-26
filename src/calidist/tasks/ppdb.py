@@ -1,10 +1,10 @@
-"""QQP (and PPDB): are two sentences paraphrases of each other?"""
-from calidist.prompts.qqp import QqpPromptGenerator
+"""PPDB: are two phrases paraphrases of each other?"""
+from calidist.prompts.ppdb import PpdbPromptGenerator
 from calidist.tasks.base import Sample, Task
 
 
-class QqpTask(Task):
-    name = "qqp"
+class PpdbTask(Task):
+    name = "ppdb"
     option_letters = ["a", "b"]
     # (a) "are paraphrases" is label 1, (b) "are not paraphrases" is label 0
     letter_labels = {"a": 1, "b": 0}
@@ -18,7 +18,7 @@ class QqpTask(Task):
     }
 
     def __init__(self):
-        super().__init__(QqpPromptGenerator())
+        super().__init__(PpdbPromptGenerator())
 
     def read_sample(self, df_data, row_number):
         return Sample(
@@ -32,7 +32,7 @@ class QqpTask(Task):
         return self.prompts.get_misdirection_label(original_pred, distractor_count)
 
     def get_sample_corruption_prompt(self, sample, distractor_label, backend_name):
-        # The QQP prompt file numbers the options by position: 0 is (a), 1 is (b)
+        # The PPDB prompt file numbers the options by position: 0 is (a), 1 is (b)
         if distractor_label == 1:
             option_position = 0
         else:

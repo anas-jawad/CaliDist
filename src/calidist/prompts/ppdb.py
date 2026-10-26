@@ -1,10 +1,10 @@
 """
-	This class contains functions that help structure prompts for QQP task for any LLM.
+	This class contains functions that help structure prompts for the PPDB task for any LLM.
 """
 import random
 from collections import Counter
 
-class QqpPromptGenerator:
+class PpdbPromptGenerator:
     def __init__(self):
         self.label_counter = Counter()
 
