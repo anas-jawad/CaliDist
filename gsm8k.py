@@ -12,7 +12,6 @@ from tqdm import tqdm
 from base_processor import BaseProcessor
 from prompts_gsm8k import Gsm8kPromptGenerator
 from self_con import SelfCon
-from synonym_finder import replace_with_synonyms
 from utils import check_regex, my_softmax, calculate_mar
 from alpha_beta_finder import get_lmbda, scaled_shifted_sigmoid
 from google.genai.types import GenerateContentConfig
@@ -45,8 +44,6 @@ class Gsm8k(BaseProcessor):
         total_time_assertion = 0
         total_time_probe = 0
         total_time_sample_corruption = 0
-        total_time_selfcon = 0
-        total_time_synonym = 0
         total_time_selfcon_baselines = 0
         validation_logits_list = []
 
@@ -113,16 +110,6 @@ class Gsm8k(BaseProcessor):
                 self.get_misdirection_sample_corruption_response(prompt_generator, question, options, k)
                 total_time_sample_corruption += (time.time() - start_time_sample_corruption_response)
             
-            if self.selfcon:
-                start_time_selfcon_response = time.time()
-                self.get_misdirection_selfcon_response(prompt_generator, question, options, k=self.distractor_count)
-                total_time_selfcon += (time.time() - start_time_selfcon_response)
-
-            if self.synonym_lexical:
-                start_time_synonym_response = time.time()
-                self.get_synonym_response(prompt_generator, question, options, k=self.distractor_count)
-                total_time_synonym += (time.time() - start_time_synonym_response)
-                
             # Perform optimization setups
             self._load_cached_alpha_beta()
             self.llm_labels_with_distractor = [label if label != '' else 99 for label in self.llm_labels_with_distractor]

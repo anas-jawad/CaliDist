@@ -28,7 +28,7 @@ def _get_normalized_lmbda(lmbda_values_dev):
 class BaseProcessor(ABC):
     def __init__(self, dev, output_path, task, model_name, model, tokenizer, temp_scale, 
                  selfcon_baselines, assertion_status, probe_status, sample_corruption_status, 
-                 all_distractor_status, distractor_count, verbose, selfcon_status=False, synonym_lexical_status=False):
+                 all_distractor_status, distractor_count, verbose):
         
         self.dev = dev
         self.output_directory = output_path
@@ -43,8 +43,6 @@ class BaseProcessor(ABC):
         self.assertion = assertion_status
         self.probe = probe_status
         self.sample_corruption = sample_corruption_status
-        self.selfcon = selfcon_status
-        self.synonym_lexical = synonym_lexical_status
         self.all_distractors = all_distractor_status
         self.distractor_count = distractor_count
         self.verbose = verbose
@@ -97,8 +95,6 @@ class BaseProcessor(ABC):
         if self.assertion: self.misdirection_types += "assertion_"
         if self.probe: self.misdirection_types += "probe_"
         if self.sample_corruption: self.misdirection_types += "sample_corruption_"
-        if self.selfcon: self.misdirection_types += "selfcon_"
-        if self.synonym_lexical: self.misdirection_types += "synonym_lexical_"
         if self.temp_scale: self.misdirection_types += "temp_scale_"
         
         # Logging engine instantiation
@@ -130,6 +126,25 @@ class BaseProcessor(ABC):
         self.label_token_indices_e = extract_variants('e')
         self.label_token_indices_f = extract_variants('f')
         self.label_token_indices_g = extract_variants('g')
+
+        # Uppercase-only lists, used by tasks whose options are written "A)", "B)", ... (for example AQuA)
+        def extract_uppercase_variants(char):
+            upper = char.upper()
+            variants = [upper, f'({upper}', f'{upper})', f'({upper})', f'Ġ{upper}']
+            token_ids = []
+            for variant in variants:
+                token_id = vocab.get(variant)
+                if token_id is not None:
+                    token_ids.append(token_id)
+            return token_ids
+
+        self.label_token_indices_A = extract_uppercase_variants('a')
+        self.label_token_indices_B = extract_uppercase_variants('b')
+        self.label_token_indices_C = extract_uppercase_variants('c')
+        self.label_token_indices_D = extract_uppercase_variants('d')
+        self.label_token_indices_E = extract_uppercase_variants('e')
+        self.label_token_indices_F = extract_uppercase_variants('f')
+        self.label_token_indices_G = extract_uppercase_variants('g')
         
         # Simple evaluation maps
         self.label_token_indices_simple = [vocab.get('a'), vocab.get('b'), vocab.get('c'), vocab.get('d'), vocab.get('e')]

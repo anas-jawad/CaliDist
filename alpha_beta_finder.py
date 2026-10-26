@@ -1,7 +1,48 @@
 import numpy as np
 from sklearn.metrics import log_loss
 import torch.nn.functional as F
-from ece_class import _ECELoss
+
+
+class _ECELoss():
+    """
+    Expected Calibration Error with equal-width bins.
+    Replaces the old ece_class.py, which is no longer part of the code.
+    forward() returns (ece, accuracy), both as numpy floats.
+    """
+    def __init__(self, n_bins=10, task='undefined'):
+        self.n_bins = n_bins
+        self.task = task
+
+    def forward(self, confidences, predicted_labels, gold_labels):
+        confidences = np.array(confidences, dtype=float)
+
+        # A prediction is correct when it matches the gold label (compared as text)
+        is_correct = []
+        for i in range(len(confidences)):
+            if str(predicted_labels[i]) == str(gold_labels[i]):
+                is_correct.append(1.0)
+            else:
+                is_correct.append(0.0)
+        is_correct = np.array(is_correct)
+
+        bin_edges = np.linspace(0, 1, self.n_bins + 1)
+        ece = 0.0
+        for b in range(self.n_bins):
+            lower = bin_edges[b]
+            upper = bin_edges[b + 1]
+            if b == 0:
+                in_bin = (confidences >= lower) & (confidences <= upper)
+            else:
+                in_bin = (confidences > lower) & (confidences <= upper)
+            bin_size = np.sum(in_bin)
+            if bin_size > 0:
+                bin_confidence = np.mean(confidences[in_bin])
+                bin_accuracy = np.mean(is_correct[in_bin])
+                ece += np.abs(bin_confidence - bin_accuracy) * bin_size / len(confidences)
+
+        accuracy = np.mean(is_correct)
+        return np.float64(ece), np.float64(accuracy)
+
 
 def scaled_shifted_sigmoid(lmbda, alpha, beta):
     if beta <= 0: pass

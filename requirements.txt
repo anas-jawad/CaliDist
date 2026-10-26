@@ -1,8 +1,22 @@
-pandas>=2.0.0
-numpy>=1.24.0
-torch>=2.1.0
-transformers>=4.40.0
-openai>=1.0.0
-google-genai>=0.1.0
-python-dotenv>=1.0.0
-tqdm>=4.65.0
+# CaliDist pinned environment (Python 3.10 or 3.11)
+# Draft pins chosen to match the models used in app.py (Qwen3, Gemma 3, gpt-oss
+# need transformers >= 4.55). Replace with `pip freeze` output from the
+# environment that produced the paper results if it differs.
+
+# Core
+numpy==2.2.6
+pandas==2.3.1
+scikit-learn==1.7.1
+tqdm==4.67.1
+python-dotenv==1.1.1
+
+# Local Hugging Face models
+torch==2.7.1
+transformers==4.55.4
+accelerate==1.10.0      # needed for device_map="auto"
+kernels==0.9.0          # needed for gpt-oss (use_kernels=True)
+
+# API models
+openai==1.99.9
+google-genai==1.31.0
+google-cloud-aiplatform==1.110.0   # provides `import vertexai` (gemini_pro)

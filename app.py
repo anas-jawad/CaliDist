@@ -11,7 +11,6 @@ from dotenv import load_dotenv
 
 # Import custom processors
 from mscinli import MSciNLI
-from mscinli_gemini import MSciNLI_Gemini
 from mnli import Mnli
 from cnli import Cnli
 from yahoo import Yahoo
@@ -56,8 +55,6 @@ def main():
     parser.add_argument('--probe', action='store_true', dest='probe_status', default=False)
     parser.add_argument("--assertion", action="store_true", dest="assertion_status")
     parser.add_argument("--sample_corruption", action="store_true", dest="sample_corruption_status", default=False)
-    parser.add_argument("--selfcon", action="store_true", dest="selfcon_status", default=False)
-    parser.add_argument("--synonym_lexical", action="store_true", dest="synonym_lexical_status", default=False)
     parser.add_argument("--all_distractor", action="store_true", dest="all_distractor_status", default=False)
     parser.add_argument("-dc", "--distractor_count", type=int, default=2)
     parser.add_argument("--gpu", type=int, default=0)
@@ -145,9 +142,7 @@ def main():
     # Load and Sample Data Safely
     df_data = load_data(args.task, args.input_path, cfg)
     
-    if args.task == 'mscinli':
-        df_data = df_data.head(10)
-    elif args.task == 'cnli':
+    if args.task == 'cnli':
         df_data = df_data.groupby('label', group_keys=False).apply(
             lambda x: x.sample(min(len(x), 200 // df_data['label'].nunique()), random_state=43)
         ).reset_index(drop=True)
@@ -168,17 +163,13 @@ def main():
     }
 
     if args.task == 'mscinli' and args.model_name in ['gemini', 'gemini_pro']:
-        task_processor = MSciNLI_Gemini(**common_args)
-    else:
-        # Inject standard model/tokenizer architectures and specific task toggles dynamically
-        extended_args = {**common_args, 'model': model, 'tokenizer': tokenizer}
-        if args.task not in ['qqp', 'ppdb']: 
-            extended_args['temp_scale'] = args.temp_scale
-        if args.task in ['mnli', 'cnli', 'hellaswag', 'csqa', 'gsm8k', 'gsm_p2']:
-            extended_args['selfcon_status'] = args.selfcon_status
-            extended_args['synonym_lexical_status'] = args.synonym_lexical_status
-            
-        task_processor = cfg['class'](**extended_args)
+        # The separate Gemini-only MSciNLI processor was removed; Gemini support for
+        # MSciNLI returns when the API backends are shared across all tasks.
+        raise NotImplementedError("MSciNLI with Gemini is not supported yet.")
+
+    extended_args = {**common_args, 'model': model, 'tokenizer': tokenizer}
+    extended_args['temp_scale'] = args.temp_scale
+    task_processor = cfg['class'](**extended_args)
 
     task_processor.get_all_responses(df_data)
 
