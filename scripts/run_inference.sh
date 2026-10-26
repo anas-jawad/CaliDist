@@ -10,8 +10,9 @@
 # restarted after an interruption.
 set -euo pipefail
 
-MODELS="${MODELS:-llama phi4 qwen gemma3 gpt gemini}"
-TASKS="${TASKS:-mnli mscinli cnli hellaswag csqa aqua qqp ppdb yahoo gsm8k}"
+# The models and datasets of the paper (ContractNLI and GSM8K are in its appendix)
+MODELS="${MODELS:-llama qwen phi4 gemma3_4b gpt gemini}"
+TASKS="${TASKS:-mnli mscinli ppdb yahoo hellaswag csqa aqua cnli gsm8k}"
 DISTRACTORS="${DISTRACTORS:-assertion probe sample_corruption}"
 DISTRACTOR_COUNT="${DISTRACTOR_COUNT:-2}"
 DRY_RUN="${DRY_RUN:-0}"
