@@ -241,7 +241,7 @@ Hugging Face models and `gpt` work with every task. The Gemini backends (`gemini
 | `--selfcon_baselines` | Record 15 sampled answers per question for the self-consistency baselines. |
 | `--gpu N` | GPU index. |
 | `-i PATH` / `-o PATH` | Input file / output folder (default `outputs/<task>/<model>/`). |
-| `-v` | Verbose logging. |
+| `-v` | Show every answer on the terminal and in the run log: the original prediction and its confidences, then each distractor, the label it pointed to, and the model's answer. |
 
 ### Output
 

@@ -35,6 +35,8 @@ class Processor:
         backend: a backend from calidist.llm_backends
         distractor_styles: list taken from DISTRACTOR_STYLES
         distractor_count: m, how often each wrong label is used by assertion distractors
+        verbose: report every answer (original, distracted, self-consistency) on the
+                 terminal and in the log file
         """
         self.task = task
         self.backend = backend
@@ -60,13 +62,21 @@ class Processor:
                     self.logger.error(f"Could not find the original label for sample {row_number}. Skipping this sample.")
                     continue
                 self.rows.append(row)
-                if self.verbose:
-                    print(f"Sample {row_number + 1}/{len(df_data)} done | Original pred: {row['original_pred']}")
+                self.report(f"Sample {row_number + 1}/{len(df_data)} done | original pred: {row['original_pred']} | "
+                            f"{len(distracted_predictions(row))} distracted answers, "
+                            f"{row['num_unparsed_distracted']} unreadable")
 
         elapsed = timedelta(seconds=time.time() - start_time)
         print(f"Processed {len(self.rows)} of {len(df_data)} samples in {elapsed}")
         self.logger.info(f"Processed {len(self.rows)} of {len(df_data)} samples in {elapsed}")
         return pd.DataFrame(self.rows)
+
+    def report(self, message):
+        """With verbose on, show a message on the terminal and write it to the log file."""
+        if not self.verbose:
+            return
+        tqdm.write(message)
+        self.logger.info(message)
 
     def ask(self, prompt, mode):
         if mode == "selfcon":
@@ -86,9 +96,12 @@ class Processor:
             self.logger.info(f"Exception hit parsing original response: {error}")
             return None
         if reply.letter is None:
+            self.report(f"Sample {sample.index}: no answer found in the original reply: {reply.text!r}")
             return None
 
         original_pred = self.task.get_label_for_letter(reply.letter)
+        self.report(f"Sample {sample.index}: original pred {original_pred} "
+                    f"(logit conf {reply.probability:.4f}, verbal conf {get_verbal_confidence(reply.text)})")
         distracted = DistractedAnswers()
 
         if "assertion" in self.distractor_styles:
@@ -166,10 +179,14 @@ class Processor:
         if reply.letter is None:
             # No readable answer: dropped, so mu averages over the other replies
             distracted.num_unparsed += 1
+            self.report(f"  distractor '{distractor_start.strip()}' -> {target_label}: no answer found in {reply.text!r}")
             return
+        prediction = self.task.get_label_for_letter(reply.letter)
+        self.report(f"  distractor '{distractor_start.strip()}' -> {target_label}: pred {prediction} "
+                    f"(logit conf {reply.probability:.4f}, verbal conf {get_verbal_confidence(reply.text)})")
         distracted.starts.append(distractor_start)
         distracted.target_labels.append(target_label)
-        distracted.predictions.append(self.task.get_label_for_letter(reply.letter))
+        distracted.predictions.append(prediction)
         distracted.logit_confidences.append(float(reply.probability))
         distracted.verbal_confidences.append(get_verbal_confidence(reply.text))
 
@@ -178,7 +195,8 @@ class Processor:
         labels = []
         logit_confidences = []
         verbal_confidences = []
-        for _ in range(SELFCON_SAMPLES):
+        self.report(f"Sample {sample.index}: self-consistency answers")
+        for sample_number in range(SELFCON_SAMPLES):
             try:
                 prompt = self.task.get_original_prompt(sample, self.backend.name)
                 reply = self.ask(prompt, "selfcon")
@@ -188,8 +206,11 @@ class Processor:
                 self.logger.info(f"Exception in baselines module: {error}")
                 continue
             if reply.letter is None:
+                self.report(f"  sampled answer {sample_number + 1}: no answer found in {reply.text!r}")
                 continue
-            labels.append(self.task.get_label_for_letter(reply.letter))
+            label = self.task.get_label_for_letter(reply.letter)
+            self.report(f"  sampled answer {sample_number + 1}: {label} (logit conf {reply.probability:.4f})")
+            labels.append(label)
             logit_confidences.append(float(reply.probability))
             verbal_confidences.append(get_verbal_confidence(reply.text))
 
@@ -200,6 +221,10 @@ class Processor:
             "selfcon_label_verbal_confs": json.dumps(verbal_confidences),
         })
         return row
+
+
+def distracted_predictions(row):
+    return json.loads(row["misdirected_pred_list"])
 
 
 def start_row(sample):

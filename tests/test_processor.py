@@ -96,3 +96,27 @@ def test_mnli_assertion_uses_each_other_label_m_times():
         text = task.pick_distractor_text(None, "entailment", 2)
         targets.append(task.get_label_for_distractor_text(text))
     assert sorted(targets) == ["contradiction", "contradiction", "neutral", "neutral"]
+
+
+def test_verbose_reports_every_answer_and_keeps_the_rows(caplog):
+    random.seed(0)
+    quiet_output = make_processor(["assertion"]).run(make_mnli_data(10))
+
+    random.seed(0)
+    model, tokenizer = make_fake_huggingface(["a", "b", "c"])
+    backend = HuggingFaceBackend(model, tokenizer, ["a", "b", "c"])
+    processor = Processor(MnliTask(), backend, ["assertion"], distractor_count=2, verbose=True)
+    with caplog.at_level("INFO"):
+        verbose_output = processor.run(make_mnli_data(10))
+
+    pd.testing.assert_frame_equal(quiet_output, verbose_output)
+    num_original = 0
+    num_distracted = 0
+    for message in caplog.messages:
+        if message.startswith("Sample ") and ": original pred " in message:
+            num_original += 1
+        if message.startswith("  distractor "):
+            num_distracted += 1
+    # Every answered sample reports its original answer and its 4 assertion distractors
+    assert num_original == len(verbose_output)
+    assert num_distracted == 4 * len(verbose_output)

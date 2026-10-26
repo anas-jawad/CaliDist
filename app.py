@@ -54,7 +54,8 @@ def parse_arguments():
     parser.add_argument("-o", "--output_path", type=str, help="Output folder (default: outputs/<task>/<model>/).")
     parser.add_argument("-i", "--input_path", type=str, help="Dataset file to use instead of the task's split.")
     parser.add_argument("--datasets_dir", type=str, default=os.path.join(REPO_ROOT, "datasets"))
-    parser.add_argument("-v", "--verbose", action="store_true")
+    parser.add_argument("-v", "--verbose", action="store_true",
+                        help="Show every original and distracted answer, also in the log file.")
     return parser.parse_args()
 
 
