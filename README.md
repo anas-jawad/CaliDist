@@ -117,7 +117,6 @@ cd CaliDist
 python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-pip install -e .                 # installs the calidist package used by app.py and scripts/
 ```
 
 Tested with Python 3.10. Open-source models need a CUDA GPU; the 8B models fit on one 24 GB GPU in fp16.
@@ -358,7 +357,7 @@ Model versions used for the paper results:
 The unit tests use small fake models, so they need no GPU, API key or dataset:
 
 ```bash
-pip install -e ".[test]"
+pip install pytest
 pytest -q
 ```
 

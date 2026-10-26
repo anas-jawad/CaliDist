@@ -15,21 +15,25 @@ Examples:
 import argparse
 import logging
 import os
+import sys
 import warnings
 
 from dotenv import load_dotenv
 
-from calidist.config import API_MODEL_IDS, DISTRACTOR_STYLES, HF_MODEL_IDS, MODEL_NAMES, TASK_NAMES, TASKS
-from calidist.data import get_split_path, load_split
-from calidist.llm_backends import GeminiBackend, HuggingFaceBackend, OpenAIBackend
-from calidist.processor import Processor
-from calidist.run_info import write_run_info
+# The calidist package lives in src/; add it to the import path so app.py runs
+# from a plain clone, without `pip install -e .`
+REPO_ROOT = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(REPO_ROOT, "src"))
+
+from calidist.config import API_MODEL_IDS, DISTRACTOR_STYLES, HF_MODEL_IDS, MODEL_NAMES, TASK_NAMES, TASKS  # noqa: E402
+from calidist.data import get_split_path, load_split  # noqa: E402
+from calidist.llm_backends import GeminiBackend, HuggingFaceBackend, OpenAIBackend  # noqa: E402
+from calidist.processor import Processor  # noqa: E402
+from calidist.run_info import write_run_info  # noqa: E402
 
 # Read API keys and tokens from a .env file (see .env.example)
 load_dotenv()
 warnings.filterwarnings('ignore')
-
-REPO_ROOT = os.path.dirname(os.path.abspath(__file__))
 
 
 def parse_arguments():
