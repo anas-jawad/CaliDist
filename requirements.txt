@@ -1,4 +1,4 @@
-# CaliDist pinned environment (Python 3.10 or 3.11)
+# CaliDist pinned environment (Python 3.10)
 # Draft pins chosen to match the models used in app.py (Qwen3, Gemma 3, gpt-oss
 # need transformers >= 4.55). Replace with `pip freeze` output from the
 # environment that produced the paper results if it differs.
