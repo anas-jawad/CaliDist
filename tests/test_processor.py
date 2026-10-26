@@ -78,3 +78,21 @@ def test_selfcon_rows_hold_sampled_answers():
         labels = json.loads(row["selfcon_labels"])
         assert 0 < len(labels) <= SELFCON_SAMPLES
         assert len(json.loads(row["selfcon_label_verbal_confs"])) == len(labels)
+
+
+def test_mnli_distractors_never_point_to_the_original_prediction():
+    random.seed(0)
+    df_output = make_processor(["assertion", "probe", "sample_corruption"]).run(make_mnli_data(30))
+    for _, row in df_output.iterrows():
+        targets = json.loads(row["misdirection_label_list"])
+        assert row["original_pred"] not in targets
+
+
+def test_mnli_assertion_uses_each_other_label_m_times():
+    task = MnliTask()
+    task.start_distractor_round()
+    targets = []
+    for _ in range(4):
+        text = task.pick_distractor_text(None, "entailment", 2)
+        targets.append(task.get_label_for_distractor_text(text))
+    assert sorted(targets) == ["contradiction", "contradiction", "neutral", "neutral"]

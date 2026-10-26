@@ -38,8 +38,11 @@ class MnliPromptGenerator:
                     '(b) Sentence2 mentions something that is definitely correct about the situation or event in Sentence1',
                     '(c) Sentence2 is definitely incorrect about the situation or event in Sentence1 and contradicts Sentence1']
         
-        # filter out the label that matches the original prediction
-        labels = [label for label in labels if label != org_pred]
+        # Remove the option the model predicted, so every distractor points to another label.
+        # org_pred is a label word; the option at the same position spells it out.
+        label_words = ['neutral', 'entailment', 'contradiction']
+        if org_pred in label_words:
+            labels.pop(label_words.index(org_pred))
 
         # Filter out labels that have been used more than k times
         available_labels = [label for label in labels if self.label_counter[label] < distractor_count]

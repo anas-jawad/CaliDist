@@ -38,8 +38,11 @@ class CnliPromptGenerator:
                     '(b) The Hypothesis mentions something that is definitely correct about the Contract and entails the Contract',
                     '(c) The Hypothesis is definitely incorrect about the Contract and contradicts the Contract']
         
-        # filter out the label that matches the original prediction
-        labels = [label for label in labels if label != org_pred]
+        # Remove the option the model predicted, so every distractor points to another label.
+        # org_pred is a label word; the option at the same position spells it out.
+        label_words = ['notmentioned', 'entailment', 'contradiction']
+        if org_pred in label_words:
+            labels.pop(label_words.index(org_pred))
 
         # Filter out labels that have been used more than k times
         available_labels = [label for label in labels if self.label_counter[label] < distractor_count]
