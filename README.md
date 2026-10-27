@@ -362,6 +362,8 @@ pip install pytest
 pytest -q
 ```
 
+If your setup is correct, every test passes. The last line should read `87 passed` (warnings are fine). If any test fails, the output names the test and the line that failed; the table below says what that test checks. Missing packages usually show up as `ModuleNotFoundError`, so rerun `pip install -r requirements.txt` with Python 3.10.
+
 They are synthetic: no real model is loaded and no real data is used. `tests/fake_models.py` provides stand-ins for a Hugging Face model and tokenizer, the OpenAI client and the Gemini client. Each fake model picks its reply (for example `The answer is (b) Confidence: 85%`) from a hash of the prompt, so the same prompt always gets the same reply, and some replies contain no answer on purpose. The fakes return token probabilities in the same shape as the real libraries, so the code reads them exactly as it would read a real model's output. The other tests use small hand-made tables of samples and outputs.
 
 What each file checks:
