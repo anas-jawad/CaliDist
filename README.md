@@ -354,12 +354,34 @@ Model versions used for the paper results:
 
 ## Running the tests
 
-The unit tests use small fake models, so they need no GPU, API key or dataset:
+The tests in `tests/` check that the code works on your machine before you spend GPU time or API credits. They need no GPU, no API key and no dataset, and they finish in under a minute:
 
 ```bash
 pip install pytest
 pytest -q
 ```
+
+They are synthetic: no real model is loaded and no real data is used. `tests/fake_models.py` provides stand-ins for a Hugging Face model and tokenizer, the OpenAI client and the Gemini client. Each fake model picks its reply (for example `The answer is (b) Confidence: 85%`) from a hash of the prompt, so the same prompt always gets the same reply, and some replies contain no answer on purpose. The fakes return token probabilities in the same shape as the real libraries, so the code reads them exactly as it would read a real model's output. The other tests use small hand-made tables of samples and outputs.
+
+What each file checks:
+
+| File | What it checks |
+|---|---|
+| `test_tasks.py` | Every task runs end to end with the fake Hugging Face, OpenAI and Gemini models and records output rows. Tasks without Gemini prompts stop with a clear error. |
+| `test_processor.py` | The run loop: each output row has the documented columns; every distracted prompt is either answered or counted in `num_unparsed_distracted`; a sample with no readable original answer is skipped; self-consistency runs record the sampled answers; MNLI distractors never point to the model's own prediction, and assertion distractors use each other label *m* times; `-v` reports every answer without changing the saved rows. |
+| `test_llm_backends.py` | Reading the answer from a reply: the Hugging Face backend finds the letter token and its probability and logits; OpenAI takes the first letter in the reply and Gemini the last; each mode (original, distracted, self-consistency) uses its generation settings; API calls refused with HTTP 429 are retried and other errors are not. |
+| `test_parsing.py` | Reading the verbalized confidence ("Confidence: 85%") from a reply. |
+| `test_prompts_cnli.py` | ContractNLI distractors never point to the model's own prediction. |
+| `test_calidist_math.py` | The CaliDist formulas on hand-worked numbers: μ, δ, λ with ε = 1e-10, min-max normalization with the dev bounds and no clipping, the sigmoid σ(β(λ − α)), the calibrated confidence, and that the α, β grid search lowers the Brier score. |
+| `test_metrics.py` | ECE (including confidences of exactly 0 and 1), Brier score and AUROC on small cases with known answers. |
+| `test_self_consistency.py` | The Consistency, Entropy and FSD baselines on hand-worked cases. |
+| `test_evaluate_matches_notebook.py` | `scripts/evaluate.py` gives the same calibrated test confidences as the original analysis notebook (`recalc_results.ipynb`), whose functions are copied into the test. α has the opposite sign because the notebook wrote the sigmoid as σ(β(λ + α)), while the code follows the paper. |
+| `test_load.py` | Reading Step 1 outputs: unreadable distracted answers are dropped, samples with no answers are removed, and both the new and the older output file names are found. |
+| `test_data.py` | Every task has dev and test file names, CSV and JSON-lines files are read correctly, and the fixed ContractNLI and GSM8K subsamples (seed 43) pick the same rows as the original code. |
+| `test_app.py` | `app.py --help` runs without a GPU or the GPU libraries, and the distractor flags map to the output file names (`assertion`, `all`, ...). |
+| `test_scripts.py` | `scripts/check_data.py` reports missing and changed files, and `scripts/make_tables.py` writes its CSV and Markdown tables. |
+
+The tests check that the code runs and computes what the paper describes. They cannot check the paper's numbers, which need the real models.
 
 ---
 
