@@ -1,4 +1,6 @@
 """The backends find the answer letter and its probability in each kind of reply."""
+from types import SimpleNamespace
+
 import numpy as np
 
 from calidist.llm_backends import (GeminiBackend, HuggingFaceBackend, OpenAIBackend,
@@ -17,6 +19,30 @@ def test_find_letter_in_text_token_ignores_case():
     assert find_letter_in_text_token("B", ["a", "b"]) == "b"
     assert find_letter_in_text_token("A", ["A", "B"]) == "A"
     assert find_letter_in_text_token("c", ["a", "b"]) is None
+
+
+def test_find_letter_in_text_token_can_require_the_exact_case():
+    # Yahoo: the word "I" must not be read as option (i)
+    assert find_letter_in_text_token("I", ["h", "i", "j"], match_both_cases=False) is None
+    assert find_letter_in_text_token("i", ["h", "i", "j"], match_both_cases=False) == "i"
+    # AQuA: options are uppercase
+    assert find_letter_in_text_token("b", ["A", "B"], match_both_cases=False) is None
+
+
+def test_openai_skips_the_word_i_for_lowercase_only_tasks():
+    letters = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"]
+    content = [
+        SimpleNamespace(token="I", logprob=-0.1),
+        SimpleNamespace(token=" think", logprob=-0.2),
+        SimpleNamespace(token="(", logprob=-0.3),
+        SimpleNamespace(token="c", logprob=-0.4),
+    ]
+    choice = SimpleNamespace(message=SimpleNamespace(content="I think (c)"),
+                             logprobs=SimpleNamespace(content=content))
+    client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(
+        create=lambda **arguments: SimpleNamespace(choices=[choice]))))
+    backend = OpenAIBackend(client, "gpt-4o-mini", letters, match_both_cases=False)
+    assert backend.ask([{"role": "user", "content": "q"}], "original").letter == "c"
 
 
 def test_huggingface_letter_tokens_cover_both_cases():

@@ -76,7 +76,7 @@ def test_task_runs_with_openai(task_class):
     random.seed(0)
     task = task_class()
     backend = OpenAIBackend(FakeOpenAIClient(task.option_letters), "gpt-4o-mini",
-                            task.option_letters, task.openai_settings)
+                            task.option_letters, task.openai_settings, task.match_both_cases)
     df_output = Processor(task, backend, ALL_STYLES, distractor_count=2).run(make_data(task.name))
     assert len(df_output) > 0
 
@@ -86,7 +86,7 @@ def test_task_with_gemini_runs_or_says_it_has_no_gemini_prompts(task_class):
     random.seed(0)
     task = task_class()
     backend = GeminiBackend(FakeGeminiClient(task.option_letters), "gemini-2.0-flash",
-                            task.option_letters, task.gemini_settings)
+                            task.option_letters, task.gemini_settings, task.match_both_cases)
     processor = Processor(task, backend, ["assertion"], distractor_count=2)
     if not task.has_gemini_prompts:
         with pytest.raises(NotImplementedError):

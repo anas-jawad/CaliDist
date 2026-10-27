@@ -193,10 +193,12 @@ class OpenAIBackend:
 
     name = "openai"
 
-    def __init__(self, client, model_id, option_letters, settings=None):
+    def __init__(self, client, model_id, option_letters, settings=None, match_both_cases=True):
+        """match_both_cases: also accept the other case of each letter ("A" for "a")."""
         self.client = client
         self.model_id = model_id
         self.option_letters = option_letters
+        self.match_both_cases = match_both_cases
         self.settings = OPENAI_SETTINGS
         if settings is not None:
             self.settings = settings
@@ -213,7 +215,7 @@ class OpenAIBackend:
 
         # The first token that is an option letter holds the answer
         for token_info in choice.logprobs.content:
-            letter = find_letter_in_text_token(token_info.token, self.option_letters)
+            letter = find_letter_in_text_token(token_info.token, self.option_letters, self.match_both_cases)
             if letter is not None:
                 reply.letter = letter
                 reply.probability = float(np.exp(token_info.logprob))
@@ -226,10 +228,12 @@ class GeminiBackend:
 
     name = "gemini"
 
-    def __init__(self, client, model_id, option_letters, settings=None):
+    def __init__(self, client, model_id, option_letters, settings=None, match_both_cases=True):
+        """match_both_cases: also accept the other case of each letter ("A" for "a")."""
         self.client = client
         self.model_id = model_id
         self.option_letters = option_letters
+        self.match_both_cases = match_both_cases
         self.settings = GEMINI_SETTINGS
         if settings is not None:
             self.settings = settings
@@ -248,7 +252,7 @@ class GeminiBackend:
         # Gemini replies end with the answer, so the LAST option letter holds it
         chosen_candidates = response.candidates[0].logprobs_result.chosen_candidates
         for candidate in reversed(chosen_candidates):
-            letter = find_letter_in_text_token(candidate.token, self.option_letters)
+            letter = find_letter_in_text_token(candidate.token, self.option_letters, self.match_both_cases)
             if letter is not None:
                 reply.letter = letter
                 reply.probability = float(np.exp(candidate.log_probability))
@@ -256,9 +260,14 @@ class GeminiBackend:
         return reply
 
 
-def find_letter_in_text_token(token_text, option_letters):
-    """The option letter a token spells (any case), or None."""
+def find_letter_in_text_token(token_text, option_letters, match_both_cases=True):
+    """
+    The option letter a token spells, or None. With match_both_cases the
+    token may be in either case; without it, it must match the letter exactly.
+    """
     for letter in option_letters:
-        if token_text.lower() == letter.lower():
+        if token_text == letter:
+            return letter
+        if match_both_cases and token_text.lower() == letter.lower():
             return letter
     return None

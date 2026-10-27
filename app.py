@@ -129,9 +129,11 @@ def make_backend(model_name, model, tokenizer, task):
         return HuggingFaceBackend(model, tokenizer, task.option_letters,
                                   task.match_both_cases, task.match_space_prefixed)
     if model_name == 'gpt':
-        return OpenAIBackend(model, API_MODEL_IDS['gpt'], task.option_letters, task.openai_settings)
+        return OpenAIBackend(model, API_MODEL_IDS['gpt'], task.option_letters, task.openai_settings,
+                             task.match_both_cases)
     if model_name in ['gemini', 'gemini_pro']:
-        return GeminiBackend(model, API_MODEL_IDS[model_name], task.option_letters, task.gemini_settings)
+        return GeminiBackend(model, API_MODEL_IDS[model_name], task.option_letters, task.gemini_settings,
+                             task.match_both_cases)
     raise ValueError(f"Unknown model name: {model_name}")
 
 
