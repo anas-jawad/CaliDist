@@ -1,6 +1,3 @@
-"""
-	This class contains functions that help structure prompts for the PPDB task for any LLM.
-"""
 import random
 from collections import Counter
 

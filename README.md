@@ -137,7 +137,7 @@ GCP_PROJECT=my-project        # --model_name gemini_pro (Vertex AI)
 GCP_LOCATION=us-central1      # optional
 ```
 
-`.env` is listed in `.gitignore`; never commit it.
+`.env` is listed in `.gitignore`; so it'll never be committed.
 
 ---
 
@@ -214,32 +214,28 @@ python app.py --task mnli --model_name llama --assertion
 
 ### Models
 
-| `--model_name` | Model | Used in paper |
-|---|---|---|
-| `llama` | meta-llama/Meta-Llama-3.1-8B-Instruct | ✓ |
-| `qwen` | Qwen/Qwen3-8B | ✓ |
-| `phi4` | microsoft/Phi-4-mini-instruct | ✓ |
-| `gemma3_4b` | google/gemma-3-4b-it | ✓ |
-| `gpt` | GPT-4o-mini (OpenAI API) | ✓ |
-| `gemini` | Gemini 2.0 Flash (Gemini API) | ✓ |
-| `gemini_pro` | Gemini 2.5 Pro (Vertex AI) | |
-| `phi` | microsoft/Phi-3-mini-128k-instruct | |
-| `gemma2` | google/gemma-2-9b | |
-| `gemma3` | google/gemma-3-12b-it | |
-| `gptoss` | openai/gpt-oss-20b | |
+| `--model_name` | Model |
+|---|---|
+| `llama` | meta-llama/Meta-Llama-3.1-8B-Instruct |
+| `qwen` | Qwen/Qwen3-8B |
+| `phi4` | microsoft/Phi-4-mini-instruct |
+| `gemma3_4b` | google/gemma-3-4b-it |
+| `gpt` | GPT-4o-mini (OpenAI API) |
+| `gemini` | Gemini 2.0 Flash (Gemini API) |
+| `gemini_pro` | Gemini 2.5 Pro (Vertex AI) | 
 
-Hugging Face models and `gpt` work with every task. The Gemini backends (`gemini`, `gemini_pro`) support `csqa`, `hellaswag`, `ppdb`, `mscinli` and `cnli` (for `cnli`, original and assertion prompts only); other tasks stop with an error.
+Hugging Face models work with every task, so should  `gpt`. The Gemini backends (`gemini`, `gemini_pro`) support `csqa`, `hellaswag`, `ppdb`, `mscinli` and `cnli` (for `cnli`, original and assertion prompts only); other tasks stop with an error.
 
 ### Options
 
 | Flag | Meaning |
 |---|---|
 | `--dev` | Use the validation split instead of the test split. |
-| `--assertion` / `--probe` / `--sample_corruption` | Distractor style. |
+| `--assertion` / `--probe` / `--sample_corruption` | Distractor style. At least one must be selected. |
 | `--all_distractor` | All three styles in one run. |
 | `-dc M`, `--distractor_count M` | *m*, distractors per wrong label (default 2; the paper uses m = 2 for assertion). |
 | `--selfcon_baselines` | Record 15 sampled answers per question for the self-consistency baselines. |
-| `--gpu N` | GPU index. |
+| `--gpu N` | GPU index. Default is 0. |
 | `-i PATH` / `-o PATH` | Input file / output folder (default `outputs/<task>/<model>/`). |
 | `-v` | Show every answer on the terminal and in the run log: the original prediction and its confidences, then each distractor, the label it pointed to, and the model's answer. |
 
@@ -332,13 +328,8 @@ MODELS="llama qwen" TASKS="mnli csqa" bash scripts/run_inference.sh
 
 Notes on reproducibility:
 
-- Distractor templates and labels are drawn at random without a fixed seed, so the exact distractors differ between runs. This is another reason reruns will not match the paper exactly.
-- **MNLI and ContractNLI:** the released code fixes a bug in the paper version where a distractor could point to the model's own prediction. New runs on these two tasks can therefore differ from the paper by more than the other tasks.
-- **Other fixes since the paper runs:** HellaSwag with OpenAI used the assertion prompt for probe and sample corruption; PPDB with Gemini did not actually corrupt samples; Yahoo with Hugging Face models could not read answers (f) to (j); AQuA saved logits for lowercase letters; ContractNLI with Gemini reused the previous label for unreadable replies. Reruns of those settings may differ from the paper.
-- Temperature scaling, as in the paper, uses the logits of the bare option letters at the answer position (for example `a`, `b`, `c`; `A` to `E` for AQuA). If the model writes its answer as another token, such as `B` or `(b`, that token's probability is not counted for the option. Answer reading accepts these forms; only the saved logits do not.
+- **Numbers will not match the paper exactly.** Model providers update models silently (most visibly the API models, GPT-4o-mini and Gemini), so a fresh run can differ slightly from the reported results. The trends and the gap between CaliDist and the baselines should hold. Distractor templates and labels are drawn at random without a fixed seed, so the exact distractors differ between runs.  Along with silent updates, this is another reason reruns my not match the paper exactly.
 - Open-source models use greedy decoding (`do_sample=False`) for the original and distracted prompts. Sampling (top-k 50, top-p 0.95) is used only for the self-consistency baselines.
-- **Numbers will not match the paper exactly.** Model providers update models silently (most visibly the API models, GPT-4o-mini and Gemini), so a fresh run can differ slightly from the reported results. The trends and the gap between CaliDist and the baselines should hold.
-- Raw model outputs from the paper runs will be released soon (link to be added). With them you can skip inference and run Step 2 only.
 
 Model versions used for the paper results:
 
@@ -432,4 +423,4 @@ The code is released under the [MIT License](LICENSE). The dataset splits in `da
 
 ## Contact
 
-Questions and issues: open a GitHub issue or email Mohammad Anas Jawad (mjawad4@uic.edu).
+Don't hesitate to reach out to me (mjawad4@uic.edu). Always happy to answer questions, discuss research ideas, or solve issues in the code!
