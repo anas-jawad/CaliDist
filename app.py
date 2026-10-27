@@ -100,8 +100,6 @@ def load_model(model_name):
                 kwargs["token"] = hf_token
             if trust_remote_code:
                 kwargs["trust_remote_code"] = True
-            if model_name == 'gptoss':
-                kwargs["use_kernels"] = True
             model = AutoModelForCausalLM.from_pretrained(model_id, **kwargs)
         return model, tokenizer
 

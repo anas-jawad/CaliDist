@@ -99,13 +99,9 @@ API_MODEL_IDS = {
 # Hugging Face models: (model id, needs trust_remote_code)
 HF_MODEL_IDS = {
     "llama": ("meta-llama/Meta-Llama-3.1-8B-Instruct", False),
-    "phi": ("microsoft/Phi-3-mini-128k-instruct", True),
     "phi4": ("microsoft/Phi-4-mini-instruct", True),
     "qwen": ("Qwen/Qwen3-8B", False),
-    "gemma2": ("google/gemma-2-9b", False),
-    "gemma3": ("google/gemma-3-12b-it", False),
     "gemma3_4b": ("google/gemma-3-4b-it", False),
-    "gptoss": ("openai/gpt-oss-20b", False),
 }
 
 MODEL_NAMES = list(HF_MODEL_IDS.keys()) + list(API_MODEL_IDS.keys())

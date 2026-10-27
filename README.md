@@ -222,9 +222,9 @@ python app.py --task mnli --model_name llama --assertion
 | `gemma3_4b` | google/gemma-3-4b-it |
 | `gpt` | GPT-4o-mini (OpenAI API) |
 | `gemini` | Gemini 2.0 Flash (Gemini API) |
-| `gemini_pro` | Gemini 2.5 Pro (Vertex AI) | 
+| `gemini_pro` | Gemini 2.5 Pro (Vertex AI) |
 
-Hugging Face models work with every task, so should  `gpt`. The Gemini backends (`gemini`, `gemini_pro`) support `csqa`, `hellaswag`, `ppdb`, `mscinli` and `cnli` (for `cnli`, original and assertion prompts only); other tasks stop with an error.
+Hugging Face models work with every task, so should `gpt`. The Gemini backends (`gemini`, `gemini_pro`) support `csqa`, `hellaswag`, `ppdb`, `mscinli` and `cnli` (for `cnli`, original and assertion prompts only); other tasks stop with an error.
 
 ### Options
 
@@ -328,7 +328,7 @@ MODELS="llama qwen" TASKS="mnli csqa" bash scripts/run_inference.sh
 
 Notes on reproducibility:
 
-- **Numbers will not match the paper exactly.** Model providers update models silently (most visibly the API models, GPT-4o-mini and Gemini), so a fresh run can differ slightly from the reported results. The trends and the gap between CaliDist and the baselines should hold. Distractor templates and labels are drawn at random without a fixed seed, so the exact distractors differ between runs.  Along with silent updates, this is another reason reruns my not match the paper exactly.
+- **Numbers will not match the paper exactly.** Model providers update models silently (most visibly the API models, GPT-4o-mini and Gemini), so a fresh run can differ slightly from the reported results. The trends and the gap between CaliDist and the baselines should hold. Distractor templates and labels are drawn at random without a fixed seed, so the exact distractors differ between runs. Along with silent updates, this is another reason reruns may not match the paper exactly.
 - Open-source models use greedy decoding (`do_sample=False`) for the original and distracted prompts. Sampling (top-k 50, top-p 0.95) is used only for the self-consistency baselines.
 
 Model versions used for the paper results:
